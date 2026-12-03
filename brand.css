@@ -135,7 +135,7 @@ html.menu-open{overflow:hidden}
  * バナー・ロゴには、枠線も背景も付けません（透明な画像を、そのまま置きます）。 */
 .hero-banner{display:block;width:min(100%,360px);height:auto;margin:0 auto var(--space-3)}   /* 左右の中央 */
 .hero-banner.sm{width:min(58%,210px)}
-.page-title:after{content:"";display:block;width:44px;height:6px;margin-top:var(--space-3);border-radius:3px;background:var(--color-mustard)}
+.page-title:after{content:"";display:block;width:110px;height:6px;margin-top:var(--space-3);border-radius:3px;background:var(--color-mustard)}
 
 /* ── 川の絵（スタンプラリー画面・管理画面のプレビューで共通）──
  * 背景の画像の上に、お魚の画像（背景と同じ大きさ）を重ねるだけです。縦横の比率は、背景の画像と同じ（5523×2315）。 */

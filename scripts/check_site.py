@@ -1099,6 +1099,9 @@ def check_gallery():
                                ("visibilitychange", js, "ページが見えないときに止める処理"), ("INTERVAL", js, "1枚を見せる時間（INTERVAL）")):
         if needle not in where:
             problems.append(f"gallery: {why}がありません")
+    # 進み具合の線：のび切った動きは、終わったら消す（残すと、最初の写真に戻ったあとも、線がいっぱいのまま残る。2026-12-03 に iPhone で見つかった不具合）
+    if 'fill: "forwards"' in js and not re.search(r"onfinish = function \(\) \{[^}]*\.cancel\(\)", js):
+        problems.append("gallery/app.js: 進み具合の線の動き（fill: forwards）を、終わったときに消していません（最初の写真に戻ったあと、線がいっぱいのまま残ります）")
     if not re.search(r"\.gallery-track\{[^}]*scroll-snap-type:x mandatory", css) or "scroll-snap-stop:always" not in css:
         problems.append("gallery/style.css: スワイプで1枚ずつ止まる指定（scroll-snap）がありません")
     if 'class="gallery-controls" id="galleryControls" hidden' not in html or 'id="galleryProgress" aria-hidden="true" hidden' not in html:
@@ -1217,6 +1220,10 @@ def check_centered_heads():
     """トップページ・アンケートのページの頭（バナー・見出し・見出しの下の線）：左右の中央。スタンプラリーの画面（rally/）と同じ"""
     brand, top, survey = read("brand.css"), read("style.css"), read("survey/style.css")
     problems = []
+    # 見出しの下の黄色の線：短すぎない（2026-12-03 に、44px → 110px に伸ばした）
+    bar = re.search(r"\.page-title:after\{[^}]*width:(\d+)px", brand)
+    if not bar or int(bar.group(1)) < 88:
+        problems.append(f"brand.css: 見出しの下の黄色の線（.page-title:after）が短いです（{bar.group(1) if bar else 'なし'}px。88px 以上にします）")
     if not re.search(r"\.hero-banner\{[^}]*margin:0 auto var\(--space-3\)", brand):
         problems.append("brand.css: バナー（.hero-banner）が、左右の中央（margin: 0 auto …）になっていません")
     if not re.search(r"\.hero\{[^}]*text-align:center", top) or not re.search(r"\.hero \.page-title:after\{[^}]*margin-left:auto;margin-right:auto", top):

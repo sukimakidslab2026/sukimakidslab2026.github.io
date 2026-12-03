@@ -61,9 +61,19 @@
   function startTimer() {
     stopTimer();
     if (canAnimate) {
-      anim = bars[index].firstChild.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: INTERVAL, easing: "linear", fill: "forwards" });
-      anim.onfinish = function () { anim = null; next(); };
-      if (!running()) anim.pause();
+      var bar = bars[index];
+      bar.classList.remove("is-done");   // 同じ写真の線を、はじめからのばし直すとき
+      var a = bar.firstChild.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(1)" }], { duration: INTERVAL, easing: "linear", fill: "forwards" });
+      anim = a;
+      // 線がいっぱいになったら：いっぱいの見た目は CSS（is-done）に引き継いで、終わった動きは消す。
+      // （消さないと、動きの最後の「いっぱい」の状態が残り続け、最初の写真に戻ったあとも、線がいっぱいのまま残る）
+      a.onfinish = function () {
+        if (anim === a) anim = null;
+        bar.classList.add("is-done");
+        a.cancel();
+        next();
+      };
+      if (!running()) a.pause();
     } else {
       fallback.left = INTERVAL;
       if (running()) resumeFallback();
