@@ -41,6 +41,9 @@
  30. 日本語の折り返しは、ブラウザの標準に任せる：文節の区切りを文章に入れる仕組み（phrase-break・BudouX・<wbr>）が、残っていないか。
      text-wrap（pretty・balance）・word-break:keep-all を、使っていないか
  31. トップページ（「すきまキッズラボとは？」）とアンケートの、バナー・見出し・見出しの下の線が、左右の中央にそろっているか
+ 32〜34. 開催の期間・デバッグ用のQRコード・アンケートの新しい質問（それぞれの関数の説明を参照）
+ 35. ギャラリー（ワークショップの様子）：メニュー・トップページからの入口、写真（大きさ・説明・撮影の情報を消してあるか）、
+     赤い服の男の子の写真が続けて並ばないか（最後と最初も）、自動で進むのを止めるボタン、元の写真が GitHub に送られない設定か
 問題があると、× を表示して、終了コード1で終わります（注意は、終了コードに影響しません）。
 """
 import html.parser
@@ -55,7 +58,7 @@ SKIP_DIRS = {".git", "node_modules", "scripts"}
 VOID = {"meta", "link", "br", "hr", "img", "input", "source", "area", "base", "col", "embed", "param", "track", "wbr", "path", "circle", "use", "rect", "stop"}
 
 INSTAGRAM_URL = "https://www.instagram.com/sukima.kids.lab/"
-PUBLIC_PAGES = ["index.html", "rally/index.html", "survey/index.html", "survey/privacy.html", "reset/index.html"]   # 共通ヘッダーを入れるページ（管理画面は除く）
+PUBLIC_PAGES = ["index.html", "rally/index.html", "survey/index.html", "survey/privacy.html", "reset/index.html", "gallery/index.html"]   # 共通ヘッダーを入れるページ（管理画面は除く）
 BRAND_COLORS = {"#30557e", "#4d89b7", "#62adca", "#dec632", "#ffffff", "#fff"}      # 主色・サブ・アクセント・差し色（マスタード）・白
 TINTS = {"#ecf5f9", "#dcedf3", "#c8e2ec", "#d2e2ed", "#eef1f5", "#4f6e91", "#f8f4d6"}   # 上の色を白に重ねた色／補助の文字色（brand.css で定義）
 ADMIN_ERROR = {"#b42318", "#fdecea", "#f3b8b2"}                                     # 管理画面のエラー表示だけの例外
@@ -173,12 +176,16 @@ def check_header():
         if diff:
             bad(f"共通ヘッダーの内容が、{base_rel} と違います：{diff}")
         else:
-            ok(f"共通ヘッダーは、{len(blocks)} ページで同じ内容です（ロゴ → スタンプラリー、メニュー → 「すきまキッズラボ」とは？・Instagram）")
+            ok(f"共通ヘッダーは、{len(blocks)} ページで同じ内容です（ロゴ → スタンプラリー、メニュー → 「すきまキッズラボ」とは？・ギャラリー・Instagram）")
     # メニューの順番：「すきまキッズラボ」とは？ の直後に Instagram
     for rel, (_, block, _) in blocks.items():
         about = re.search(r"「すきまキッズラボ」(?:<[^>]+>)*とは？", block)
         if not about or block.find("menu-instagram") < about.start():
             bad(f"{rel}: メニューで、「すきまキッズラボ」とは？ の下にInstagramがありません")
+        # ギャラリー：「すきまキッズラボ」とは？ の次。「ギャラリー」の下に、小さい文字で「ワークショップの様子」
+        gallery = re.search(r'<li><a href="(?:\./|\.\./)gallery/"(?: aria-current="page")?><span class="menu-label">ギャラリー<span class="menu-sub">ワークショップの様子</span></span></a></li>', block)
+        if not gallery or not about or not (about.start() < gallery.start() < block.find("menu-instagram")):
+            bad(f"{rel}: メニューに、「ギャラリー（下に小さく、ワークショップの様子）」が、「すきまキッズラボ」とは？ の次にありません")
     for name in ("logo.webp", "banner.webp", "banner-rally.webp", "apple-touch-icon.png", "favicon-64.png", "favicon-32.png"):
         (ok if os.path.exists(os.path.join(ROOT, "assets", name)) else bad)(f"assets/{name}" + ("" if os.path.exists(os.path.join(ROOT, "assets", name)) else " がありません"))
 
@@ -429,7 +436,7 @@ def check_policy():
             problems.append(f"survey/privacy.html: 第2項（収集する情報）に、アンケートの質問「{word}」が書かれていません")
     # フッター：お問い合わせ・運営のロゴ・小文字のコピーライト。5ページで同じ内容
     blocks = {}
-    for rel in ("index.html", "rally/index.html", "survey/index.html", "survey/privacy.html", "reset/index.html"):
+    for rel in PUBLIC_PAGES:
         m = re.search(r'<footer class="site-footer">.*?</footer>', read(rel), flags=re.S)
         if not m:
             problems.append(f"{rel}: 共通フッター（<footer class=\"site-footer\">）がありません")
@@ -452,8 +459,10 @@ def check_policy():
     if problems:
         bad("；".join(problems))
     else:
-        ok(f"規約は {len(nums)} 項・版 {version.group(1)}（第8項は「参加者ID」と「氏名」・第2項はアンケートの質問と一致）、同意にチェックするまで「送信する」を押せず、共通フッター（お問い合わせ・ロゴ・小文字のコピーライト）は5ページで同じです")
+        ok(f"規約は {len(nums)} 項・版 {version.group(1)}（第8項は「参加者ID」と「氏名」・第2項はアンケートの質問と一致）、同意にチェックするまで「送信する」を押せず、共通フッター（お問い合わせ・ロゴ・小文字のコピーライト）は{len(blocks)}ページで同じです")
     todo = len(re.findall(r'<mark class="todo">', policy)) + len(re.findall(r'<mark class="todo">', survey))
+    if not todo and ('class="draft-banner"' in policy or "【要確認" in policy or (version and version.group(1).startswith("draft-"))):
+        bad("survey/privacy.html: 【要確認】の箇所はないのに、「下書き」の注意書き（draft-banner）・【要確認】の文字・下書きの版（draft-…）が残っています")
     if todo:
         warn(f"プライバシー規約に【要確認】が {todo} か所残っています。記入したら、「下書き」の注意書き（class=\"draft-banner\"）も消してください")
 
@@ -555,7 +564,7 @@ def check_device_reset():
         problems.append("admin/index.html のメニューに、reset/ へのリンクがありません")
     if not re.search(r"addEventListener\(\"storage\",event=>\{ if\(event\.key===null\) location\.reload\(\)", rally):
         problems.append("rally/app.js が、別のタブで履歴が消されたときに、開き直す処理（storage イベント）を持っていません")
-    for rel in ("index.html", "rally/index.html", "survey/index.html", "survey/privacy.html"):
+    for rel in ("index.html", "rally/index.html", "survey/index.html", "survey/privacy.html", "gallery/index.html"):
         if "reset/" in read(rel):
             problems.append(f"{rel} に、reset/ へのリンクがあります（参加者の画面には、載せない決まりです）")
     if problems:
@@ -1023,6 +1032,90 @@ def check_debug_boards():
         ok("デバッグ用の掲示板 No.61〜70：SQLでは登録せず・record_scan も受け付けず、画面は端末の中だけで扱います（サーバーとは通信しない・本物の記録と別の保存先）。QRコードの合言葉そのものは公開せず、計算した値（10個）だけを持っています")
 
 
+def webp_chunk_names(path):
+    """WebP のファイルの中の、まとまり（チャンク）の名前。撮影の情報（EXIF・XMP）・色の情報（ICCP）が残っていないかを確かめるため"""
+    import struct
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:4] != b"RIFF" or data[8:12] != b"WEBP":
+        return None
+    names, pos = [], 12
+    while pos + 8 <= len(data):
+        size = struct.unpack("<I", data[pos + 4:pos + 8])[0]
+        names.append(data[pos:pos + 4].decode("latin-1"))
+        pos += 8 + size + (size & 1)
+    return names
+
+
+def check_gallery():
+    """ギャラリー（ワークショップの様子）：入口・写真・並び順・スライドショーの止める仕組み"""
+    html, js, css = read("gallery/index.html"), read("gallery/app.js"), read("gallery/style.css")
+    top = read("index.html")
+    problems = []
+    # 見出し：「ギャラリー」の下に、小さい文字で「ワークショップの様子」
+    h1 = re.search(r"<h1\b[^>]*>(.*?)</h1>", html, flags=re.S)
+    if not h1 or not re.search(r'<span class="gallery-title-main">ギャラリー</span><span class="gallery-title-sub">ワークショップの様子</span>', h1.group(1)):
+        problems.append("gallery/index.html: 見出し（h1）が「ギャラリー」＋小さい文字の「ワークショップの様子」になっていません")
+    # トップページ（「すきまキッズラボ」とは？）からの入口
+    link = re.search(r'<a class="gallery-link" href="gallery/"[^>]*>(.*?)</a>', top, flags=re.S)
+    if not link or 'class="gallery-link-title">ギャラリー<' not in link.group(1) or 'class="gallery-link-sub">ワークショップの様子<' not in link.group(1):
+        problems.append("index.html: ギャラリーへの入口（ギャラリー／ワークショップの様子）がありません")
+    # 写真：src・srcset の画像があるか、撮影の情報が消してあるか、説明（alt）、1枚目だけすぐに読み込む
+    slides = re.findall(r'<div class="gallery-slide"( data-red-jacket)?><img\b([^>]*)></div>', html)
+    if len(slides) < 2:
+        problems.append(f"gallery/index.html: 写真（<div class=\"gallery-slide\">）が {len(slides)} 枚しかありません")
+    seen = []
+    for i, (red, attrs_raw) in enumerate(slides):
+        attrs = dict(re.findall(r'([\w-]+)="([^"]*)"', attrs_raw))
+        src = attrs.get("src", "")
+        files_ = [src] + [part.strip().split(" ")[0] for part in attrs.get("srcset", "").split(",") if part.strip()]
+        for f in files_:
+            path = os.path.normpath(os.path.join(ROOT, "gallery", f))
+            if not f.startswith("../assets/gallery/") or not os.path.isfile(path):
+                problems.append(f"{i + 1}枚目の写真 {f} がありません（assets/gallery/ に、scripts/make_gallery_assets.py で作ります）")
+                continue
+            names = webp_chunk_names(path)
+            if names is None or {"EXIF", "XMP ", "ICCP"} & set(names):
+                problems.append(f"{f} に、撮影の情報（EXIF・XMP）か色の情報が残っています（scripts/make_gallery_assets.py で作り直してください）")
+        if len(attrs.get("alt", "")) < 8:
+            problems.append(f"{i + 1}枚目の写真に、写真の説明（alt）がありません")
+        if ("loading" in attrs) == (i == 0):
+            problems.append(f"{i + 1}枚目の写真：1枚目だけは、すぐに読み込み（loading なし）、2枚目からは loading=\"lazy\" にします")
+        if "sizes" not in attrs or "srcset" not in attrs:
+            problems.append(f"{i + 1}枚目の写真に、srcset・sizes（画面に合わせた大きさを選ぶ指定）がありません")
+        seen.append(src)
+    if len(set(seen)) != len(seen):
+        problems.append("gallery/index.html: 同じ写真が2回入っています")
+    # 赤い服の男の子の写真（data-red-jacket）が、続けて並ばない。スライドショーは最後の次に最初に戻るので、最後と最初も
+    reds = [bool(red) for red, _ in slides]
+    pairs = [(i, (i + 1) % len(reds)) for i in range(len(reds))] if len(reds) > 1 else []
+    together = [f"{a + 1}枚目と{b + 1}枚目" for a, b in pairs if reds[a] and reds[b]]
+    if together:
+        problems.append("gallery/index.html: 赤い服の男の子の写真が、続けて並んでいます（" + "・".join(together) + "）")
+    if not any(reds):
+        problems.append("gallery/index.html: 赤い服の男の子の写真の印（data-red-jacket）が、1つもありません（並び順の確認ができません）")
+    # スライドショー：自動で進むのを止めるボタン・視差効果を減らす・ページが見えないときに止める・スワイプ（scroll-snap）
+    for needle, where, why in (('id="galleryPlay"', html, "「一時停止／再生」のボタン（HTML）"), ("prefers-reduced-motion", js, "「視差効果を減らす」への対応（JavaScript）"),
+                               ("visibilitychange", js, "ページが見えないときに止める処理"), ("INTERVAL", js, "1枚を見せる時間（INTERVAL）")):
+        if needle not in where:
+            problems.append(f"gallery: {why}がありません")
+    if not re.search(r"\.gallery-track\{[^}]*scroll-snap-type:x mandatory", css) or "scroll-snap-stop:always" not in css:
+        problems.append("gallery/style.css: スワイプで1枚ずつ止まる指定（scroll-snap）がありません")
+    if 'class="gallery-controls" id="galleryControls" hidden' not in html or 'id="galleryProgress" aria-hidden="true" hidden' not in html:
+        problems.append("gallery/index.html: ボタン・進み具合の線は、最初は隠しておき、JavaScriptが動くときだけ出します（hidden）")
+    head = re.search(r"<head>.*?</head>", html, flags=re.S)
+    if not head or not re.search(r'<script src="\.\./js/reveal\.js[^"]*"></script>', head.group(0)):
+        problems.append("gallery/index.html: 文章がふわっと現れる動き（js/reveal.js）を、<head> で読み込んでいません")
+    # ルール説明の「ページを移動しても安心してね」は、文の調子が合わないので消した（戻さない）
+    if "ページを移動しても安心してね" in read("rally/index.html"):
+        problems.append("rally/index.html: ルール説明に「ページを移動しても安心してね」が残っています（消す指示です）")
+    if problems:
+        bad("；".join(problems[:8]))
+    else:
+        ok(f"ギャラリー：写真 {len(slides)} 枚（赤い服の男の子の写真 {sum(reds)} 枚は、続けて並ばない。最後と最初も）、画像はすべてあり撮影の情報なし、"
+           "メニュー・トップページからの入口、一時停止のボタン・視差効果を減らす・スワイプが、そろっています")
+
+
 def check_survey_questions():
     """アンケートの新しい質問（楽しかったか・はい／いいえの3問・きっかけ・ご意見）と、ルール①のポスターの見本の画像"""
     raw_html, js, sql = read("survey/index.html"), read("survey/app.js"), read("sql/schema.sql")
@@ -1095,7 +1188,7 @@ def check_plain_wrapping():
         if os.path.exists(os.path.join(ROOT, rel)):
             problems.append(f"{rel} が残っています（文節の区切りを、文章に入れる仕組みは、やめました）")
     stripped_css = {}
-    for rel in ("brand.css", "style.css", "prize.css", "rally/style.css", "survey/style.css", "reset/style.css", "admin/style.css"):
+    for rel in ("brand.css", "style.css", "prize.css", "rally/style.css", "survey/style.css", "reset/style.css", "admin/style.css", "gallery/style.css"):
         stripped_css[rel] = re.sub(r"/\*.*?\*/", "", read(rel), flags=re.S)
     for rel, css in stripped_css.items():
         m = re.search(r"text-wrap\s*:\s*(pretty|balance|stable)", css)
@@ -1111,7 +1204,7 @@ def check_plain_wrapping():
             problems.append(f"{rel}: 文節の区切りの仕組み（phrase-break・BudouX）の読み込みが残っています")
         if "<wbr" in src:
             problems.append(f"{rel}: <wbr>（折り返し位置の指定）が、書かれています")
-    for rel in ("js/app.js", "rally/app.js", "survey/app.js", "js/prize-info.js", "js/site-nav.js", "js/reveal.js"):
+    for rel in ("js/app.js", "rally/app.js", "survey/app.js", "js/prize-info.js", "js/site-nav.js", "js/reveal.js", "gallery/app.js"):
         if os.path.exists(os.path.join(ROOT, rel)) and re.search(r"createElement\(.wbr.\)|data-pb", read(rel)):
             problems.append(f"{rel}: 文章に、折り返し位置を入れる処理が、書かれています")
     if problems:
@@ -1139,7 +1232,7 @@ def check_centered_heads():
 
 
 def check_sources_ignored():
-    for folder in ("fish-stamp-images", "logo-banner-images", "about-images", "prize-images"):
+    for folder in ("fish-stamp-images", "logo-banner-images", "about-images", "prize-images", "gallery-images"):
         tracked = subprocess.run(["git", "ls-files", folder], cwd=ROOT, capture_output=True, text=True).stdout.strip()
         if tracked:
             warn(f"{folder}/ の元の画像が、すでにGitに登録されています（公開サイトが重くなります。git rm -r --cached {folder} で外してください）")
@@ -1411,6 +1504,9 @@ def main():
 
     print("34. アンケートの新しい質問・ルール①のポスターの見本")
     check_survey_questions()
+
+    print("35. ギャラリー（ワークショップの様子）")
+    check_gallery()
 
     print()
     print(f"結果：{len(failures)} 件の問題、{len(warnings)} 件の注意")

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#30557e">
+  <meta name="color-scheme" content="light">
+  <title>ギャラリー｜すきまキッズラボ</title>
+  <meta name="description" content="かつて川だった暗渠上の道で開催した子ども向けワークショップの様子を写真で紹介します。">
+  <link rel="icon" type="image/png" sizes="64x64" href="../assets/favicon-64.png">
+  <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+  <!-- 欧文・数字：Josefin Sans Bold（Google Fonts / SIL Open Font License） -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@700&display=swap">
+  <!-- 日本語：筑紫A丸ゴシックのWebフォントを契約した場合は、ここに読み込みタグを追加します（README参照）
+  <link rel="stylesheet" href="https://use.typekit.net/（キットID）.css">
+  -->
+  <link rel="stylesheet" href="../brand.css?v=80915458">
+  <!-- ページの頭・文章・スタンプラリーへの導線は、トップページ（「すきまキッズラボ」とは？）と同じ見た目（style.css）。スライドショーは style.css（このフォルダ） -->
+  <link rel="stylesheet" href="../style.css?v=03fe728d">
+  <link rel="stylesheet" href="style.css?v=d01d0906">
+  <!-- スクロールしたときに、文章が順番にふわっと現れる動き（トップページと同じ。data-reveal を付けた要素が対象）。ちらつかないよう、head で読み込みます -->
+  <script src="../js/reveal.js?v=a96fee5c"></script>
+</head>
+<body>
+<noscript><p style="margin:16px;font-size:14px">このページのメニューを使うにはブラウザのJavaScriptを有効にしてください。写真は横にスワイプすると見られます。</p></noscript>
+
+<!-- 共通ヘッダー：ロゴ（スタンプラリーへ）とメニュー。他のページと同じ内容です（scripts/check_site.py が確認します） -->
+<header class="site-header">
+  <a class="site-logo" href="../rally/" aria-label="すきまキッズラボ スタンプラリーへ"><img src="../assets/logo.webp" width="196" height="144" alt="すきまキッズラボ"></a>
+  <button type="button" class="menu-toggle" id="menuToggle" aria-label="メニューを開く" aria-expanded="false" aria-controls="siteMenu"><span class="menu-bars" aria-hidden="true"><span></span><span></span><span></span></span></button>
+</header>
+<div class="menu-backdrop" id="menuBackdrop"></div>
+<nav class="site-menu" id="siteMenu" aria-label="メニュー" aria-hidden="true">
+  <div class="menu-head"><span class="menu-title en">MENU</span><button type="button" class="menu-close" aria-label="メニューを閉じる"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
+  <ul class="menu-list">
+    <li><a href="../rally/">スタンプラリー</a></li>
+    <li><a href="../">「すきまキッズラボ」とは？</a></li>
+    <li><a href="../gallery/" aria-current="page"><span class="menu-label">ギャラリー<span class="menu-sub">ワークショップの様子</span></span></a></li>
+  </ul>
+  <div class="menu-sns"><a class="menu-instagram" href="https://www.instagram.com/sukima.kids.lab/" target="_blank" rel="noopener noreferrer" aria-label="すきまキッズラボのInstagram（外部サイトが開きます）"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.2" cy="6.8" r=".9" fill="currentColor" stroke="none"/></svg></a></div>
+</nav>
+
+<main>
+<div class="hero">
+  <img class="hero-banner" src="../assets/banner.webp" width="1000" height="181" alt="すきまキッズラボ">
+  <h1 class="page-title gallery-title"><span class="gallery-title-main">ギャラリー</span><span class="gallery-title-sub">ワークショップの様子</span></h1>
+</div>
+
+<div class="container">
+  <!-- ▼ スライドショー（gallery/app.js）。5秒ごとに次の写真へ進み、横にスワイプしても切り替わります。
+       ・写真の順番：<div class="gallery-slide"> の順番がそのまま表示の順番です（最後の写真の次は、最初の写真に戻ります）。
+       ・赤い服の男の子が写っている写真には data-red-jacket を付けています。続けて並ばないようにする決まりです
+         （最後と最初も続いて見えるので、そこも含めて。scripts/check_site.py が確認します）。
+       ・写真を足すとき：README の「ギャラリー（ワークショップの様子）」の手順で画像を作り、<div class="gallery-slide"> のまとまりをコピーして、src・srcset・width・height・alt を変えます。
+       ・1枚目だけは、すぐに読み込みます（loading="lazy" を付けない）。2枚目からは、見る直前に読み込みます。 -->
+  <section class="gallery" id="gallery" aria-roledescription="スライドショー" aria-label="ワークショップの写真">
+    <div class="gallery-track" id="galleryTrack" tabindex="0" role="group" aria-label="写真の一覧（左右の矢印キーでも切り替えられます）">
+      <div class="gallery-slide"><img src="../assets/gallery/workshop-02-1080.webp" srcset="../assets/gallery/workshop-02-720.webp 720w, ../assets/gallery/workshop-02-1080.webp 1080w, ../assets/gallery/workshop-02-1440.webp 1440w" sizes="(min-width: 900px) 672px, (min-width: 560px) 528px, calc(100vw - 32px)" width="1080" height="722" alt="道に敷いた長い白いシートを囲んで、子どもたちと大人がマスキングテープで作品をつくっているようす。手前には、青いテープで描いた大きな生きもの" fetchpriority="high" decoding="async" draggable="false"></div>
+      <div class="gallery-slide" data-red-jacket><img src="../assets/gallery/workshop-08-1080.webp" srcset="../assets/gallery/workshop-08-720.webp 720w, ../assets/gallery/workshop-08-1080.webp 1080w, ../assets/gallery/workshop-08-1440.webp 1440w" sizes="(min-width: 900px) 672px, (min-width: 560px) 528px, calc(100vw - 32px)" width="1080" height="720" alt="図鑑を広げて、シートの上の魚の絵にテープを貼る2人の男の子と、手伝う大人" loading="lazy" decoding="async" draggable="false"></div>
+      <div class="gallery-slide"><img src="../assets/gallery/workshop-03-1080.webp" srcset="../assets/gallery/workshop-03-720.webp 720w, ../assets/gallery/workshop-03-1080.webp 1080w, ../assets/gallery/workshop-03-1440.webp 1440w" sizes="(min-width: 900px) 672px, (min-width: 560px) 528px, calc(100vw - 32px)" width="1080" height="722" alt="図鑑に手をのばしながら、シートの上に身を乗り出す男の子。まわりには、テープでつくった魚" loading="lazy" decoding="async" draggable="false"></div>
+      <div class="gallery-slide" data-red-jacket><img src="../assets/gallery/workshop-01-1080.webp" srcset="../assets/gallery/workshop-01-720.webp 720w, ../assets/gallery/workshop-01-1080.webp 1080w, ../assets/gallery/workshop-01-1440.webp 1440w" sizes="(min-width: 900px) 672px, (min-width: 560px) 528px, calc(100vw - 32px)" width="1080" height="722" alt="親子でシートを囲み、テープを貼って生きものをつくっているようす" loading="lazy" decoding="async" draggable="false"></div>
+      <div class="gallery-slide"><img src="../assets/gallery/workshop-05-1080.webp" srcset="../assets/gallery/workshop-05-720.webp 720w, ../assets/gallery/workshop-05-1080.webp 1080w, ../assets/gallery/workshop-05-1440.webp 1440w" sizes="(min-width: 900px) 672px, (min-width: 560px) 528px, calc(100vw - 32px)" width="1080" height="722" alt="スタッフが、スタンプラリーのチラシを見せながら、男の子たちに説明しているようす" loading="lazy" decoding="async" draggable="false"></div>
+      <div class="gallery-slide" data-red-jacket><img src="../assets/gallery/workshop-04-1080.webp" srcset="../assets/gallery/workshop-04-720.webp 720w, ../assets/gallery/workshop-04-1080.webp 1080w, ../assets/gallery/workshop-04-1440.webp 1440w" sizes="(min-width: 900px) 672px, (min-width: 560px) 528px, calc(100vw - 32px)" width="1080" height="722" alt="図鑑をそばに置いて、テープで魚の形をつくる男の子" loading="lazy" decoding="async" draggable="false"></div>
+      <div class="gallery-slide"><img src="../assets/gallery/workshop-09-1000.webp" srcset="../assets/gallery/workshop-09-720.webp 720w, ../assets/gallery/workshop-09-1000.webp 1000w" sizes="(min-width: 900px) 672px, (min-width: 560px) 528px, calc(100vw - 32px)" width="1000" height="667" alt="シートに寝そべってテープを貼る女の子と、となりでいっしょに貼る大人" loading="lazy" decoding="async" draggable="false"></div>
+      <div class="gallery-slide" data-red-jacket><img src="../assets/gallery/workshop-07-1080.webp" srcset="../assets/gallery/workshop-07-720.webp 720w, ../assets/gallery/workshop-07-1080.webp 1080w, ../assets/gallery/workshop-07-1440.webp 1440w" sizes="(min-width: 900px) 672px, (min-width: 560px) 528px, calc(100vw - 32px)" width="1080" height="720" alt="テープを手に持って、前を指さす男の子。シートには、テープでつくったタコと魚" loading="lazy" decoding="async" draggable="false"></div>
+      <div class="gallery-slide"><img src="../assets/gallery/workshop-06-1080.webp" srcset="../assets/gallery/workshop-06-720.webp 720w, ../assets/gallery/workshop-06-1080.webp 1080w, ../assets/gallery/workshop-06-1440.webp 1440w" sizes="(min-width: 900px) 672px, (min-width: 560px) 528px, calc(100vw - 32px)" width="1080" height="720" alt="大人に見守られながら、シートにテープを貼る男の子。テープでつくった魚が並んでいる" loading="lazy" decoding="async" draggable="false"></div>
+    </div>
+    <!-- 進み具合の線（写真の枚数だけ並ぶ。次の写真に進むまでの時間を表します）と、操作のボタン。JavaScriptが動くときだけ、出します（動かないときは、写真を横にスワイプして見ます） -->
+    <div class="gallery-progress" id="galleryProgress" aria-hidden="true" hidden></div>
+    <div class="gallery-controls" id="galleryControls" hidden>
+      <button type="button" class="gallery-play" id="galleryPlay" aria-pressed="false">
+        <svg class="gallery-play-icon is-pause" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6.5" y="5" width="3.6" height="14" rx="1.2"/><rect x="13.9" y="5" width="3.6" height="14" rx="1.2"/></svg>
+        <svg class="gallery-play-icon is-play" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5.6v12.8a1 1 0 0 0 1.5.86l10.4-6.4a1 1 0 0 0 0-1.72L9.5 4.74A1 1 0 0 0 8 5.6z"/></svg>
+        <span id="galleryPlayLabel">一時停止</span>
+      </button>
+      <p class="gallery-count" id="galleryCount" aria-live="off"><span class="gallery-vh">写真 </span><span id="galleryNow" class="num">1</span><span class="gallery-of num" aria-hidden="true">/</span><span class="gallery-vh">枚目（全</span><span id="galleryTotal" class="num">9</span><span class="gallery-vh">枚）</span></p>
+      <div class="gallery-arrows">
+        <button type="button" class="gallery-arrow" id="galleryPrev" aria-label="前の写真"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>
+        <button type="button" class="gallery-arrow" id="galleryNext" aria-label="次の写真"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg></button>
+      </div>
+    </div>
+  </section>
+
+  <p class="gallery-date" data-reveal><span class="gallery-date-label">開催日</span> <time class="gallery-date-value" datetime="2026-11-21">2026年11月21日（土）</time></p>
+
+  <!-- ▼ ワークショップの説明。段落（<p>）を書きかえ・足し・消しできます（トップページと同じく、data-reveal でスクロールしたときに順番に現れます）。
+       大きく目立たせたい段落は class="story-lead" を付けます。 -->
+  <div class="story gallery-story">
+    <p class="story-lead" data-reveal>かつて川だった「暗渠上の道」という街のすきまを活用して、子ども向けのワークショップを開催しました。</p>
+    <p data-reveal>テーマは「魚」です。川に見立てた長いシートの上にマスキングテープを貼って、思い思いの作品をつくりました。</p>
+    <p data-reveal>図鑑を見ながらつくりたい魚を探したり、色や柄のちがうテープを重ねてウロコや模様を表したり。シートの川には魚だけでなくタコやクラゲもあらわれて、どんどんにぎやかになっていきました。</p>
+    <p data-reveal>当日はたくさんのお子さんと保護者のみなさんにご参加いただきました。親子で相談しながら夢中で手を動かす姿や、できあがった作品を見せ合う笑顔があちこちで見られました。</p>
+    <p data-reveal>みなさんに楽しんでいただけて、わたしたちもとてもうれしく思っています。</p>
+    <p class="story-lead" data-reveal>ご参加いただいたみなさん、ありがとうございました！</p>
+  </div>
+
+  <a class="rally-link" href="../rally/" data-reveal>
+    <span class="rally-link-title">スタンプラリー</span>
+    <span class="rally-link-sub"><span class="ph">掲示板のQRコードを読み取って</span><span class="ph">進み具合を見る</span></span>
+  </a>
+</div>
+</main>
+
+<!-- 共通フッター：お問い合わせと、運営のロゴ。他のページと同じ内容です（scripts/check_site.py が確認します） -->
+<footer class="site-footer">
+  <div class="site-footer-inner">
+    <section class="contact" aria-labelledby="contactTitle">
+      <p class="contact-kicker en" aria-hidden="true">CONTACT</p>
+      <h2 id="contactTitle" class="contact-title">お問い合わせ</h2>
+      <p class="contact-text"><span class="ph">公式Instagram（<a href="https://www.instagram.com/sukima.kids.lab/" target="_blank" rel="noopener noreferrer">@sukima.kids.lab</a>）の</span><span class="ph">DMまたは</span> <span class="ph"><a href="mailto:info@ponddesignlab.com">info@ponddesignlab.com</a> まで</span></p>
+    </section>
+    <p class="partner-logo"><img src="../assets/pond-logo.webp" width="640" height="134" alt="Pond Design Laboratory × INTERIOR DESIGN STUDIO" loading="lazy" decoding="async"></p>
+    <p class="copyright en">sukima kids lab.</p>
+  </div>
+</footer>
+<script src="../js/site-nav.js?v=cc0a8009"></script>
+<script src="app.js?v=482e5930"></script>
+</body>
+</html>

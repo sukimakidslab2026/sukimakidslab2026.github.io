@@ -111,6 +111,9 @@ html:has(.site-header){scroll-padding-top:calc(var(--header-h) + 8px)}
 .menu-list a:after{content:"";flex:none;width:9px;height:9px;border-top:2.5px solid var(--color-secondary);border-right:2.5px solid var(--color-secondary);transform:rotate(45deg)}
 .menu-list a:active{background:var(--tint-accent-12)}
 .menu-list a[aria-current=page]{background:var(--tint-accent-12);box-shadow:inset 5px 0 0 var(--color-mustard)}
+/* 下に小さい文字の説明がある項目（ギャラリー／ワークショップの様子） */
+.menu-label,.menu-sub{display:block}
+.menu-sub{margin-top:2px;font-size:12px;letter-spacing:.06em;color:var(--color-text-muted)}
 .menu-sns{padding:var(--space-5)}
 .menu-instagram{display:inline-grid;place-items:center;width:56px;height:56px;border-radius:16px;border:2px solid var(--color-secondary);background:var(--color-white);color:var(--color-primary);
   transition:background .2s var(--ease),border-color .2s var(--ease)}

@@ -253,10 +253,12 @@ html.modal-open{overflow:hidden}
 .rules-steps li:before{content:counter(rule);position:absolute;left:0;top:0;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--color-primary);color:var(--color-white);font-family:var(--font-en);font-weight:700;font-size:17px}
 .rules-steps strong{display:block;font-size:15px;line-height:1.5}
 .rules-steps li>span{display:block;margin-top:1px;font-size:13px;line-height:1.65;color:var(--color-text-muted)}
-.rules-safe{display:flex;gap:12px;margin:12px 0 4px;padding:10px 14px;border:2px solid var(--tint-accent-35);border-radius:var(--radius-control);background:var(--tint-accent-12)}
-.rules-safe .icon{width:36px;height:36px;padding:7px;box-sizing:border-box;border-radius:50%;background:var(--color-mustard);color:var(--color-primary)}
-.rules-safe strong{display:block;font-size:15px;line-height:1.5}
-.rules-safe p{margin:2px 0 0;font-size:13px;line-height:1.65}
+/* 記録が残ることの説明の枠。見出しはなく、1つ目の文（.rules-safe-text）が、枠の言いたいこと（手順の見出しより目立たないよう、太字にはしない）。
+   チェックの丸は、1つ目の文の1行目と、上下の中央をそろえる */
+.rules-safe{display:flex;align-items:flex-start;gap:10px;margin:12px 0 4px;padding:12px 14px;border:2px solid var(--tint-accent-35);border-radius:var(--radius-control);background:var(--tint-accent-12)}
+.rules-safe .icon{flex:none;width:26px;height:26px;margin-top:-1px;padding:4px;box-sizing:border-box;border-radius:50%;background:var(--color-mustard);color:var(--color-primary)}
+.rules-safe p{margin:0}
+.rules-safe .rules-safe-text{font-size:14px;line-height:1.65}
 .rules-safe .rules-safe-note{margin-top:4px;font-size:12px;line-height:1.6;color:var(--color-text-muted)}
 .rules-foot{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-2) var(--space-4);padding:8px 20px 12px;border-top:2px solid var(--color-line)}
 .rules-check{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-size:14px;font-weight:700;cursor:pointer}

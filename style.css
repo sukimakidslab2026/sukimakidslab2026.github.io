@@ -25,7 +25,7 @@
 .story-photo img{display:block;width:100%;height:auto}
 /* 広い画面では、横長の写真だけ、文章の幅より、少し広げる */
 @media(min-width:900px){.story-wide{margin-left:-72px;margin-right:-72px}}
-.story+.rally-link{margin-top:var(--space-4)}
+.story+.rally-link,.story+.gallery-link{margin-top:var(--space-4)}
 
 /* スクロールで現れる動き：js/reveal.js が html に reveal-on を付けたときだけ、最初は隠す（JavaScriptが動かない・「視差効果を減らす」の端末では、最初から全部見える）。
    画面に入った要素には is-in が付き、--d の秒数ぶん遅れて現れる（同時に入った要素が、上から順に、次々と現れる） */
@@ -46,4 +46,14 @@
 .rally-link:after{content:"→";position:absolute;right:20px;top:50%;transform:translateY(-50%);font-size:20px}
 .rally-link-title{display:block;font-weight:700;font-size:17px}
 .rally-link-sub{display:block;margin-top:2px;font-size:13px;color:var(--color-on-primary-muted)}
+
+/* ギャラリー（ワークショップの様子）への入口：白地に主色の枠。左に小さな写真（正方形に切り抜いて表示） */
+.gallery-link{display:flex;align-items:center;gap:14px;position:relative;margin-bottom:var(--space-3);padding:10px 48px 10px 10px;border-radius:var(--radius-card);border:2px solid var(--color-primary);
+  background:var(--color-white);color:var(--color-primary);text-decoration:none}
+.gallery-link:after{content:"→";position:absolute;right:20px;top:50%;transform:translateY(-50%);font-size:20px}
+.gallery-link:active{background:var(--tint-accent-12)}
+.gallery-link-photo{flex:none;width:76px;height:76px;overflow:hidden;border-radius:14px;background:var(--tint-accent-22)}
+.gallery-link-photo img{display:block;width:100%;height:100%;object-fit:cover;object-position:62% 50%}
+.gallery-link-title{display:block;font-weight:700;font-size:17px;line-height:1.5}
+.gallery-link-sub{display:block;margin-top:2px;font-size:13px;color:var(--color-text-muted)}
 
