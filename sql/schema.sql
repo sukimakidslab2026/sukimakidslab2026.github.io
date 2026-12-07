@@ -13,6 +13,7 @@
 --   スタンプを取るたびに、図鑑のお魚（コイ・ドジョウ・ナマズ・ハゼ・フナ・メダカの6種類）が、決まった順番で増えていく
 --   （取った掲示板には関係なく、順番は固定）。この順番は、管理画面の「スタンプ設定」で変えられる（rally_settings）。
 --   「掲示板のある場所」（地図）を参加者に見せるか・マイマップのURL・開催開始日・開催終了日は、管理画面の「公開の設定」で変えられる（rally_settings。地図は初期は非公開）。バナーの下の「開催中！」「開催は終了しました」は、開催の期間に連動して、自動で出る。
+--   掲示板の地図の画像（Googleマップのリストのスクリーンショットを、横4：縦3に切り取ったもの）と、タップしたときに開くリンクは、管理画面の「掲示板の地図の画像」で変えられる（rally_places_map / admin_set_places_map。「公開する」にするまでは、参加者には返さない）。
 --   参加者のスタンプは、管理画面から、参加者ごとにリセット（0個に戻す）できる（admin_reset_progress / participant_resets）。
 --   開催の期間：開催開始日（初期 2026-12-09）の 0:00 から、開催終了日（初期 2026-12-31）の 23:59:59 までだけ、スタンプを獲得できる（日本時間）。
 --   それ以外の時間に、掲示板のQRコードを読み取ると、record_scan が 'not_open'（開催前）／'closed'（終了）を返して、何も記録しない（サイトは、開ける）。
@@ -132,6 +133,51 @@ as $$
      and p_url ~ '^https://www\.google\.com/maps/d/embed\?mid=[A-Za-z0-9_-]{8,100}(&ll=-?[0-9]{1,3}(\.[0-9]{1,12})?,-?[0-9]{1,3}(\.[0-9]{1,12})?)?(&z=[0-9]{1,2})?$';
 $$;
 
+-- 掲示板の地図の画像をタップしたときに開く、「Googleマップ」のリンク（保存したリスト）として、保存してよい形か。
+-- 次のどれかで始まる https のリンクだけを受け付ける（それ以外のURL・javascript: などは、保存できない）：
+--   maps.app.goo.gl／goo.gl/maps／www.google.com/maps／www.google.co.jp/maps（www なしも可）／maps.google.com／maps.google.co.jp
+-- 管理画面は、貼り付けられた文字から、リンクだけを取り出してから保存する（admin/app.js の PLACES_LINK_OK）。
+-- 参加者の画面も、リンクにする前に、同じ形かを確かめる（rally/app.js の PLACES_LINK_OK。この正規表現と、同じにする。長さの上限は、どちらも 2000 文字）。
+create or replace function public.rally_valid_places_link(p_url text)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select p_url is not null
+     and length(p_url) <= 2000
+     and p_url ~ '^https://(maps\.app\.goo\.gl|goo\.gl/maps|(www\.)?google\.(com|co\.jp)/maps|maps\.google\.(com|co\.jp))[/?][A-Za-z0-9._~:/?#@!$&()*+,;=%-]{4,}$';
+$$;
+
+-- 掲示板の地図の画像として、保存してよいものか。管理画面が、切り取った画像を、WebP（またはJPEG）にして、data URL（data:image/webp;base64,…）の文字にしたものだけを受け付ける。
+--   ・先頭が data:image/webp;base64,（または data:image/jpeg;base64,）で、あとは base64 の文字だけ
+--   ・base64 として読めて、中身の先頭が、WebP（RIFF…WEBP）・JPEG（FF D8 FF）の印になっている（別の種類のファイル・SVG・HTMLは、保存できない）
+--   ・大きさは、元のデータで 300,000 バイトまで（文字にすると 420,000 文字まで）。参加者の画面が、読み込みに時間がかからないようにするための上限
+create or replace function public.rally_valid_places_image(p_image text)
+returns boolean
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_bytes bytea;
+begin
+  if p_image is null or length(p_image) > 420000 then
+    return false;
+  end if;
+  if p_image ~ '^data:image/webp;base64,UklGR[A-Za-z0-9+/]+={0,2}$' then
+    v_bytes := decode(substr(p_image, 24), 'base64');
+    return length(v_bytes) between 100 and 300000 and substring(v_bytes from 1 for 4) = 'RIFF'::bytea and substring(v_bytes from 9 for 4) = 'WEBP'::bytea;
+  elsif p_image ~ '^data:image/jpeg;base64,/9j/[A-Za-z0-9+/]+={0,2}$' then
+    v_bytes := decode(substr(p_image, 24), 'base64');
+    return length(v_bytes) between 100 and 300000 and substring(v_bytes from 1 for 3) = '\xffd8ff'::bytea;
+  end if;
+  return false;
+exception when others then
+  return false;   -- base64 として読めないときなど
+end;
+$$;
+
 -- スタンプラリーの設定（1行だけ）。お魚が増えていく順番と、公開の設定（掲示板の地図を出すか・マイマップのURL・開催開始日）。
 -- 参加者は rally_config()、管理者は admin_set_fish_order() / admin_rally_info() / admin_set_rally_info() を通してだけ、
 -- 読み書きする（テーブルへの直接のアクセスは不可）。
@@ -180,6 +226,20 @@ alter table public.rally_settings add column if not exists purge_batch uuid;
 alter table public.rally_settings add column if not exists purge_result jsonb;
 alter table public.rally_settings add column if not exists purge_error text;
 alter table public.rally_settings add column if not exists purge_failed_at timestamptz;
+
+-- 掲示板の地図の画像（1行だけ）。管理画面の「掲示板の地図の画像」で、Googleマップのリストのスクリーンショットを、決まった枠（横4：縦3）に切り取って登録する。
+--   link   画像をタップしたときに開く、Googleマップのリストのリンク（rally_valid_places_link の形だけ。空なら、リンクにしない）
+--   image  切り取った画像（data:image/webp;base64,… の文字。rally_valid_places_image の形だけ。空なら、画像を出さない）
+-- 画像は、rally_settings の列ではなく、別のテーブルにしてある（画像は大きいため、設定を読むたびに、いっしょに読まないように）。
+-- 参加者は、「掲示板のある場所」を公開している間だけ、rally_config()（リンク・画像があるか）と rally_places_map_image()（画像）を通して読める。
+-- 管理者は、admin_places_map() / admin_set_places_map() を通してだけ、読み書きする（テーブルへの直接のアクセスは不可）。
+create table if not exists public.rally_places_map (
+  id integer primary key check (id = 1),
+  link text check (link is null or public.rally_valid_places_link(link)),
+  image text check (image is null or public.rally_valid_places_image(image)),
+  updated_at timestamptz not null default now(),
+  updated_by uuid
+);
 
 -- 自動削除の直前に、削除する記録を、そのまま（1行を1つの jsonb として）保存する場所。
 -- 管理者だけが読める（管理画面の「開催の状態」から、CSVにして保存できる）。CSVを保存したあと、管理画面から削除する（個人情報を含むため）。
@@ -363,6 +423,7 @@ alter table public.stamp_boards enable row level security;
 alter table public.rally_settings enable row level security;
 alter table public.participant_resets enable row level security;
 alter table public.rally_archive enable row level security;
+alter table public.rally_places_map enable row level security;
 
 create or replace function public.is_admin()
 returns boolean
@@ -416,7 +477,7 @@ create policy "rally_archive_admin_select" on public.rally_archive
 for select to authenticated using ((select public.is_admin()));
 
 revoke all on public.scan_events, public.stamp_claims, public.survey_responses, public.admin_users,
-  public.prize_shipping, public.excluded_participants, public.stamp_boards, public.rally_settings, public.participant_resets, public.rally_archive from public, anon, authenticated;
+  public.prize_shipping, public.excluded_participants, public.stamp_boards, public.rally_settings, public.participant_resets, public.rally_archive, public.rally_places_map from public, anon, authenticated;
 grant select on public.scan_events, public.stamp_claims, public.survey_responses,
   public.prize_shipping, public.excluded_participants, public.stamp_boards, public.rally_archive to authenticated;
 
@@ -770,6 +831,8 @@ grant execute on function public.is_completed(text) to anon, authenticated;
 --   fish_order      お魚が増えていく順番（お魚のキーの配列）
 --   places_public   「掲示板のある場所」（地図）を見せるか（true／false。設定がなければ false）
 --   mymap_embed_url 地図に埋め込む GoogleマイマップのURL。places_public が true のときだけ返す（false の間は null）
+--   places_map_link 地図の画像をタップしたときに開く、Googleマップのリストのリンク。places_public が true のときだけ返す（false の間・未設定のときは null）
+--   places_map_version 地図の画像があるときの、画像の版（保存した日時の文字）。places_public が true で、画像があるときだけ返す（なければ null）。画像そのものは重いので、ここには含めず、rally_places_map_image() で読む
 --   start_date      開催開始日（'2026-12-05' の形。設定がなければ null）。バナーの下に表示する
 --   phase           時刻どおりの、開催の状態：'before'（開催前）／'open'（開催中）／'closed'（終了）。管理画面の手動の切り替え（30分だけ）は、ここには出ない
 --   open_at         開催開始の日時（開催開始日の 0:00・日本時間。空のときは 2026-12-09 0:00）
@@ -791,6 +854,9 @@ begin
       'updated_at', s.updated_at,
       'places_public', coalesce(s.places_public, false),
       'mymap_embed_url', case when coalesce(s.places_public, false) then s.mymap_embed_url end,
+      'places_map_link', case when coalesce(s.places_public, false) then m.link end,
+      'places_map_version', case when coalesce(s.places_public, false) and m.image is not null
+                                 then to_char(m.updated_at at time zone 'UTC', 'YYYYMMDDHH24MISSUS') end,
       'start_date', s.start_date,
       'phase', public.rally_time_phase(),
       'open_at', public.rally_open_at(),
@@ -799,12 +865,31 @@ begin
     )
     from (select 1) as one
     left join public.rally_settings s on s.id = 1
+    left join public.rally_places_map m on m.id = 1
   );
 end;
 $$;
 
 revoke all on function public.rally_config() from public;
 grant execute on function public.rally_config() to anon, authenticated;
+
+-- 掲示板の地図の画像（data:image/webp;base64,… の文字）。「掲示板のある場所」を公開している間だけ返す（公開していない間・画像がないときは null）。
+-- 画像が大きい（最大 約400KB）ので、rally_config() には含めず、参加者の画面が、地図の近くまで来たときに、1回だけ読む。
+create or replace function public.rally_places_map_image()
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select m.image
+  from public.rally_places_map m
+  where m.id = 1
+    and exists (select 1 from public.rally_settings s where s.id = 1 and coalesce(s.places_public, false));
+$$;
+
+revoke all on function public.rally_places_map_image() from public;
+grant execute on function public.rally_places_map_image() to anon, authenticated;
 
 -- この参加者のスタンプが、管理者にリセットされた回数（一度もなければ 0）。参加者の端末が、自分の記録が古くなっていないかを確かめる。
 create or replace function public.rally_reset_count(p_participant_id text)
@@ -1499,6 +1584,77 @@ begin
 end;
 $$;
 
+-- 掲示板の地図の画像と、そのリンクを読む（管理画面の「掲示板の地図の画像」から。管理者のみ）。
+-- rally_config() と違い、地図を公開していない間も、保存した画像・リンクを返す（管理者が、確かめられるように）。
+-- 戻り値：{link（リンク。なければ null）, image（画像の data URL。なければ null）, has_image, updated_at}
+create or replace function public.admin_places_map()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'admin only' using errcode = '42501';
+  end if;
+  return (
+    select jsonb_build_object(
+      'link', m.link,
+      'image', m.image,
+      'has_image', m.image is not null,
+      'updated_at', m.updated_at
+    )
+    from (select 1) as one
+    left join public.rally_places_map m on m.id = 1
+  );
+end;
+$$;
+
+-- 掲示板の地図の画像とリンクを保存する（管理画面の「掲示板の地図の画像」から。管理者のみ）。保存すると、「掲示板のある場所」を公開している間は、参加者の画面に、次に開いたときから反映される。
+--   p_link          画像をタップしたときに開く、Googleマップのリストのリンク（rally_valid_places_link の形だけ。空（null・空の文字）なら、リンクを消す）
+--   p_image         新しい画像（rally_valid_places_image の形だけ）。null（省略）のときは、いまの画像のまま変えない（リンクだけを変えるときに、画像を送り直さないため）
+--   p_remove_image  true なら、画像を削除する（p_image と同時には指定できない）
+-- 形が正しくない値は、何も保存せずに、エラーにする（'invalid places link'・'invalid places image'・'conflicting image arguments'）。
+-- 戻り値：保存後の設定（admin_places_map() と同じ。ただし、画像は重いので image は含めず、has_image だけ）。
+create or replace function public.admin_set_places_map(p_link text, p_image text default null, p_remove_image boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_link text := nullif(btrim(coalesce(p_link, '')), '');
+  v_image text := nullif(p_image, '');
+  v_remove boolean := coalesce(p_remove_image, false);
+begin
+  if not public.is_admin() then
+    raise exception 'admin only' using errcode = '42501';
+  end if;
+  if v_link is not null and not public.rally_valid_places_link(v_link) then
+    raise exception 'invalid places link';
+  end if;
+  if v_image is not null and v_remove then
+    raise exception 'conflicting image arguments';
+  end if;
+  if v_image is not null and not public.rally_valid_places_image(v_image) then
+    raise exception 'invalid places image';
+  end if;
+  insert into public.rally_places_map (id) values (1) on conflict (id) do nothing;
+  update public.rally_places_map
+     set link = v_link,
+         image = case when v_remove then null else coalesce(v_image, image) end,
+         updated_at = now(),
+         updated_by = auth.uid()
+   where id = 1;
+  return (
+    select jsonb_build_object('link', m.link, 'has_image', m.image is not null, 'updated_at', m.updated_at)
+    from public.rally_places_map m
+    where m.id = 1
+  );
+end;
+$$;
+
 -- 開催の状態と、記録の自動削除の状況を読む（管理画面の「開催の状態」から。管理者のみ）。
 -- 戻り値：{now（サーバーの現在時刻）, open_at, close_at, purge_at（記録の自動削除の時刻）, time_phase（時刻どおりの状態）, scan_phase（いま、スタンプを受け付ける状態）,
 --          override（手動で切り替え中なら {phase, until}。なければ null）, purged_at・purge_result・purge_error・purge_failed_at・purge_batch（自動削除の結果）,
@@ -1927,6 +2083,8 @@ revoke all on function public.admin_stats() from public, anon;
 revoke all on function public.admin_set_fish_order(text[]) from public, anon;
 revoke all on function public.admin_rally_info() from public, anon;
 revoke all on function public.admin_set_rally_info(boolean, text, date, boolean, date, boolean) from public, anon;
+revoke all on function public.admin_places_map() from public, anon;
+revoke all on function public.admin_set_places_map(text, text, boolean) from public, anon;
 revoke all on function public.admin_rally_schedule() from public, anon;
 revoke all on function public.admin_set_phase_override(text) from public, anon;
 revoke all on function public.admin_delete_archive(uuid) from public, anon;
@@ -1943,6 +2101,8 @@ grant execute on function public.admin_stats() to authenticated;
 grant execute on function public.admin_set_fish_order(text[]) to authenticated;
 grant execute on function public.admin_rally_info() to authenticated;
 grant execute on function public.admin_set_rally_info(boolean, text, date, boolean, date, boolean) to authenticated;
+grant execute on function public.admin_places_map() to authenticated;
+grant execute on function public.admin_set_places_map(text, text, boolean) to authenticated;
 grant execute on function public.admin_rally_schedule() to authenticated;
 grant execute on function public.admin_set_phase_override(text) to authenticated;
 grant execute on function public.admin_delete_archive(uuid) to authenticated;
@@ -2048,6 +2208,12 @@ comment on column public.rally_settings.purged_at is '記録の自動削除（�
 comment on table public.rally_archive is '記録の自動削除の直前に保存した、削除した記録（1行＝1つの jsonb。batch は削除1回ごとの番号）。個人情報を含む。管理者だけが読める。CSVに保存したあと、管理画面から削除する';
 comment on column public.rally_settings.start_date is '開催開始日。この日の 0:00（日本時間）から、スタンプを獲得できる（空なら 2026-12-09）。スタンプラリー画面のバナーの下に、開催前の間、表示する（空なら何も表示しない）';
 comment on function public.rally_valid_mymap_url(text) is 'Googleマイマップの埋め込みURL（https://www.google.com/maps/d/embed?mid=…）として、保存してよい形か';
+comment on table public.rally_places_map is '掲示板の地図の画像（切り取り済みのスクリーンショット）と、タップしたときに開くGoogleマップのリストのリンク（1行）。参加者は、「掲示板のある場所」を公開している間だけ、rally_config() と rally_places_map_image() を通して読める';
+comment on function public.rally_valid_places_link(text) is '掲示板の地図の画像をタップしたときに開く、Googleマップのリンクとして、保存してよい形か（https の maps.app.goo.gl・goo.gl/maps・google.com/maps・google.co.jp/maps・maps.google.com・maps.google.co.jp だけ。2000文字まで）';
+comment on function public.rally_valid_places_image(text) is '掲示板の地図の画像として、保存してよいものか（data:image/webp;base64,… または data:image/jpeg;base64,… で、中身が WebP・JPEG の印になっている、300,000バイトまでのもの）';
+comment on function public.rally_places_map_image() is '掲示板の地図の画像（data URL）。「掲示板のある場所」を公開している間だけ返す（それ以外は null）';
+comment on function public.admin_places_map() is '掲示板の地図の画像とリンクを読む（管理者のみ。公開していない間も返す）';
+comment on function public.admin_set_places_map(text, text, boolean) is '掲示板の地図の画像とリンクを保存する（管理者のみ）。形が正しくない値は、何も保存せずにエラーにする。画像を省略すると、いまの画像のまま変えない';
 comment on function public.rally_config() is '参加者の画面が読み込む設定（景品の条件・お魚の順番・地図を出すか・マイマップのURL・開催開始日・開催の状態と期間）。誰でも読める。マイマップのURLは、地図を公開している間だけ返す。呼ばれるたびに、記録の自動削除の時刻を確かめる';
 comment on function public.admin_set_fish_order(text[]) is 'お魚が増えていく順番を保存する（管理者のみ）';
 comment on function public.admin_rally_info() is '公開の設定（地図を出すか・マイマップのURL・開催開始日・開催終了日）を読む（管理者のみ）。地図を公開していない間も、マイマップのURLを返す';

@@ -3,7 +3,7 @@
 <title>QRスタンプラリー 管理画面</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@700&display=swap">
-<link rel="stylesheet" href="../brand.css?v=b6ff3721"><link rel="stylesheet" href="style.css?v=b09f7b02">
+<link rel="stylesheet" href="../brand.css?v=b6ff3721"><link rel="stylesheet" href="style.css?v=0eaf6a35">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
 <script src="../js/config.js?v=aae7ba99"></script>
 <script src="../js/fish-data.js?v=acd0a4fc"></script><script src="../js/fish.js?v=aabe1ce9"></script>
@@ -23,6 +23,7 @@
 <a class="menu-card" href="#survey"><strong>アンケート・集計</strong><span>参加者・QR読み込み履歴・アンケートの回答・景品の発送先・CSVの書き出し・テストデータの除外</span></a>
 <a class="menu-card" href="#stamps"><strong>スタンプ設定</strong><span>お魚が増えていく順番を決める。保存すると、参加者の画面に、すぐに反映されます</span></a>
 <a class="menu-card" href="#publish"><strong>公開の設定</strong><span>掲示板の地図を公開するか・Googleマイマップのリンク・開催開始日・開催終了日。サイトを公開していても、ここで「公開する」にするまで、地図は出ません</span></a>
+<a class="menu-card" href="#placesmap"><strong>掲示板の地図の画像</strong><span>Googleマップのリストのスクリーンショットを、決まった枠（横4：縦3）に合わせて切り取って登録し、タップするとリストが開くようにします。公開するのは「公開の設定」で切り替えます</span></a>
 <a class="menu-card" href="#schedule"><strong>開催の状態</strong><span>開催前・開催中・終了の切り替え（30分だけの手動の切り替え）・「開催まで待ってね」「開催終了しました」の画面の確認・記録の自動削除（開催開始の1秒前）と、CSVでの保存</span></a>
 <a class="menu-card" href="../reset/"><strong>この端末の履歴を消す</strong><span>この端末のブラウザに保存された、サイトの履歴（参加者ID・スタンプ・「次回からは表示しない」の設定・管理者のログイン情報など）を、すべて消して、はじめて開いたときの状態に戻す（動作確認用）</span></a>
 </div>
@@ -212,6 +213,104 @@
 <p id="publishStatus" class="note" role="status"></p>
 </section>
 
+<!-- 掲示板の地図の画像：Googleマップのリストのスクリーンショット（横4：縦3に切り取る）と、タップしたときに開くリンク（rally_places_map）。公開するかどうかは、「公開の設定」で決める -->
+<section id="placesMapSettings" hidden>
+<p class="crumbs"><a href="#">← メニューに戻る</a></p>
+<h2>掲示板の地図の画像</h2>
+<p class="note"><strong>Googleマップのリスト</strong>の地図を、スクリーンショットの画像で見せます。参加者がその画像（または下のボタン）をタップすると、Googleマップのリストが開きます。
+画像は、どんな大きさのスクリーンショットでも、<strong>決まった枠（横4：縦3）</strong>に合わせて、位置と大きさを決めて切り取ってから登録します。
+保存すると、「掲示板のある場所」を<strong>公開している間だけ</strong>、参加者の画面に、次に開いたとき（再読み込みしたとき）から表示されます（公開するかどうかは、<a href="#publish">公開の設定</a>で切り替えます）。</p>
+<p id="mapCurrent" class="notice" role="status" hidden></p>
+<fieldset id="mapForm" class="pub-form" disabled>
+<div class="pub-field">
+<label for="mapLinkInput"><strong>Googleマップのリストのリンク</strong>（画像をタップしたときに開くページ）</label>
+<input id="mapLinkInput" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://maps.app.goo.gl/…" aria-describedby="mapLinkState">
+<p id="mapLinkState" class="note pub-state"></p>
+<details class="box"><summary>リンクのコピーのしかた</summary>
+<ol class="note">
+<li>Googleマップで、保存したリストを開きます。</li>
+<li>リストの公開の設定を、<strong>非公開以外</strong>（リンクを知っている人が見られる「共有」または「公開」）にします（非公開のままだと、参加者は開けません）。</li>
+<li>「共有」→「リンクをコピー」で、リンクをコピーして、上の欄に貼り付けます（<code>https://maps.app.goo.gl/…</code> の形です。リスト名がいっしょにコピーされても、リンクだけを取り出します）。</li>
+<li>貼り付けたあとに、<strong>「開いて確かめる」</strong>を押して、リストが開くことを確認してください。</li>
+</ol></details>
+<p><a id="mapLinkTest" class="linkbtn" href="#" target="_blank" rel="noopener noreferrer" hidden>開いて確かめる</a></p>
+</div>
+
+<div class="pub-field" id="mapImageField">
+<strong id="mapImageLabel">地図の画像（スクリーンショット）</strong>
+<div class="map-edit">
+<div class="map-mock" id="mapMock" role="group" aria-label="参加者の画面でのイメージ" aria-describedby="mapImageState">
+<p class="map-mock-title">参加者の画面でのイメージ（枠は 横4：縦3）</p>
+<div class="map-mock-card">
+<p class="map-mock-head">掲示板のある場所</p>
+<div class="map-mock-pic" id="mapDrop"><img id="mapMockImg" alt="切り取った地図の画像" hidden><span id="mapMockEmpty">画像は、まだありません。</span></div>
+<span class="map-mock-btn" id="mapMockBtn" aria-hidden="true">Googleマップで地図を開く</span>
+</div>
+</div>
+<div class="map-edit-side">
+<input id="mapFile" type="file" accept="image/*" hidden>
+<div class="map-actions">
+<button type="button" id="mapPick" aria-haspopup="dialog">画像を選んで、切り取る…</button>
+<button type="button" id="mapRemove" class="secondary" disabled>画像を削除</button>
+</div>
+<p class="note">パソコンでは、画像のファイルを、左の枠にドラッグしても選べます。</p>
+<p id="mapImageState" class="note pub-state" role="status"></p>
+<details class="box"><summary>スクリーンショットの撮りかた</summary>
+<ol class="note">
+<li>Googleマップで、保存したリストを開き、<strong>掲示板の場所のピンが、ぜんぶ見える</strong>地図にします。</li>
+<li>スクリーンショットを撮ります（パソコンの画面や、スマートフォンを横向きにしたもののほうが、横長の枠に合わせやすいです）。</li>
+<li>「画像を選んで、切り取る」で、そのスクリーンショットを選びます。</li>
+<li>出てきた画面で、枠に入れたい範囲を、ドラッグ（位置）とスライダー（大きさ）で決めます。<strong>地図の下にある、Googleの表示（ロゴ・著作権表示）は、枠の中に残して</strong>ください。</li>
+</ol></details>
+</div>
+</div>
+</div>
+</fieldset>
+
+<div class="fish-actions">
+<button id="mapSave" disabled>保存する</button>
+<button id="mapReset" class="secondary" disabled>保存した内容に戻す</button>
+<button id="logoutBtnMap" class="secondary">ログアウト</button>
+</div>
+<p id="mapStatus" class="note" role="status"></p>
+</section>
+
+<!-- 地図の画像を切り取る画面：枠は、参加者の画面と同じ横4：縦3。画像をドラッグして位置を、スライダー・ピンチ・ホイールで大きさを決める（admin/crop.js） -->
+<dialog id="cropDialog" class="crop-dialog" aria-labelledby="cropTitle">
+<h3 id="cropTitle" tabindex="-1">地図の画像を切り取る</h3>
+<p id="cropHelp" class="note">白い枠の中が、参加者の画面に表示されます（横4：縦3で固定）。画像を<strong>ドラッグして位置</strong>を、<strong>スライダー・ピンチ・ホイールで大きさ</strong>を合わせてください。</p>
+<p id="cropKeys" class="note crop-keys">キーボードでは、枠の部分を選んで、矢印キーで位置、＋・－キーで大きさを変えられます。</p>
+<div class="crop-layout">
+<div class="crop-main">
+<div id="cropStage" class="crop-stage" tabindex="0" role="group" aria-label="切り取りの範囲（ドラッグで位置を動かします）" aria-describedby="cropHelp cropKeys">
+<img id="cropImg" alt="" draggable="false">
+<div id="cropFrame" class="crop-frame" aria-hidden="true"></div>
+</div>
+<div class="crop-zoom">
+<button type="button" id="cropOut" class="secondary" aria-label="縮小">－</button>
+<input id="cropZoom" type="range" min="100" max="500" step="1" value="100" aria-label="大きさ（拡大・縮小）">
+<button type="button" id="cropIn" class="secondary" aria-label="拡大">＋</button>
+</div>
+<p id="cropInfo" class="note crop-info"></p>
+<p id="cropWarn" class="notice error" role="status" hidden></p>
+</div>
+<div class="crop-side">
+<p class="map-mock-title">参加者の画面でのイメージ（動かすと、すぐに変わります）</p>
+<div class="map-mock-card">
+<p class="map-mock-head">掲示板のある場所</p>
+<canvas id="cropPreview" class="crop-preview" width="600" height="450" role="img" aria-label="切り取った結果のプレビュー"></canvas>
+<span class="map-mock-btn" aria-hidden="true">Googleマップで地図を開く</span>
+</div>
+</div>
+</div>
+<p id="cropError" class="notice error" role="alert" hidden></p>
+<div class="dialog-actions">
+<button type="button" id="cropOk">この範囲で決定</button>
+<button type="button" id="cropFit" class="secondary">最初に戻す</button>
+<button type="button" id="cropCancel" class="secondary">キャンセル</button>
+</div>
+</dialog>
+
 <!-- 開催の状態：時刻どおりの状態・30分だけの手動の切り替え・お知らせのプレビュー・記録の自動削除・保存した記録（rally_settings / rally_archive） -->
 <section id="scheduleSettings" hidden>
 <p class="crumbs"><a href="#">← メニューに戻る</a></p>
@@ -291,4 +390,4 @@
 <div id="surveyDeleteBody" class="note"></div>
 <div class="dialog-actions"><button type="submit" value="ok" class="danger">削除する</button><button type="submit" value="cancel" class="secondary" autofocus>やめる</button></div>
 </form>
-</dialog></main><script src="app.js?v=2854663d"></script></body></html>
+</dialog></main><script src="crop.js?v=436c1612"></script><script src="app.js?v=d6cdd13e"></script></body></html>

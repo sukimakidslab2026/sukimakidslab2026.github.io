@@ -100,7 +100,7 @@ fieldset.pub-form{border:0;padding:0;margin:0;min-width:0}
 fieldset.pub-field>legend{padding:0 8px;font-weight:700}
 .pub-field .toggle{padding:6px 0;font-size:15px;gap:10px}
 .pub-field .toggle input{flex:none;width:20px;height:20px}
-#mymapInput{display:block;width:100%;max-width:720px;margin:8px 0 0}
+#mymapInput,#mapLinkInput{display:block;width:100%;max-width:720px;margin:8px 0 0}
 .pub-date{display:flex;flex-wrap:wrap;align-items:center}
 .pub-date input,.pub-date button{margin:5px 8px 5px 0}
 .pub-state.error{color:var(--color-error)}
@@ -109,6 +109,40 @@ fieldset.pub-field>legend{padding:0 8px;font-weight:700}
 .mymap-preview iframe{display:block;width:100%;height:100%;border:0}
 #publishStatus.error{color:var(--color-error)}
 #publishForm:disabled{opacity:.6}
+/* 掲示板の地図の画像（Googleマップのリストのスクリーンショット）：参加者の画面と同じ枠（横4：縦3）で見せる */
+.map-edit{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:18px;align-items:start;margin-top:8px}
+.map-edit-side{min-width:0}
+.map-actions{display:flex;flex-wrap:wrap;gap:6px}.map-actions button{margin:0;min-height:44px}
+.map-mock{border:2px dashed var(--color-secondary);border-radius:var(--radius-control);padding:12px;background:var(--tint-primary-08)}
+.map-mock.is-over{border-style:solid;border-color:var(--color-primary);background:var(--tint-accent-12)}
+.map-mock-title{margin:0 0 8px;font-size:12px;font-weight:700;color:var(--color-text-muted)}
+.map-mock-card{min-width:0;padding:10px;border:2px solid var(--color-line);border-radius:var(--radius-control);background:var(--color-white)}
+.map-mock-head{margin:0 0 8px;font-size:14px;font-weight:700}
+.map-mock-pic,.crop-preview{display:block;width:100%;aspect-ratio:4/3;box-sizing:border-box;border:2px solid var(--color-line);border-radius:var(--radius-control);overflow:hidden;background:var(--tint-accent-12)}
+.map-mock-pic{display:grid;place-items:center}
+.map-mock-pic img{display:block;width:100%;height:100%;object-fit:cover}
+.map-mock-pic img[hidden],.map-mock-pic span[hidden]{display:none}
+.map-mock-pic span{padding:12px;font-size:13px;color:var(--color-text-muted);text-align:center}
+.map-mock-btn{display:flex;align-items:center;justify-content:center;min-height:40px;margin-top:8px;padding:6px 10px;border-radius:var(--radius-control);background:var(--color-primary);color:var(--color-on-primary);font-size:13px;font-weight:700;text-align:center}
+.map-mock-btn[hidden]{display:none}
+/* 地図の画像を切り取る画面：白い枠が、参加者に見える範囲（横4：縦3）。枠の外は暗くして、画像の続きが見えるようにする */
+dialog.crop-dialog{width:min(96vw,900px);max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);overflow:auto;padding:16px 18px}
+.crop-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:18px;align-items:start}
+.crop-main,.crop-side{min-width:0}
+.crop-stage{position:relative;aspect-ratio:100/78;overflow:hidden;border-radius:var(--radius-control);background:var(--color-primary);touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
+.crop-stage.is-dragging{cursor:grabbing}
+.crop-stage:focus-visible{outline:3px solid var(--color-mustard);outline-offset:2px}
+.crop-stage img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+.crop-frame{position:absolute;left:6%;top:7.6923%;width:88%;height:84.6154%;box-sizing:border-box;outline:2px solid var(--color-white);box-shadow:0 0 0 999px rgba(48,85,126,.74);pointer-events:none;
+  background:linear-gradient(rgba(255,255,255,.4),rgba(255,255,255,.4)) 33.333% 0/1px 100% no-repeat,linear-gradient(rgba(255,255,255,.4),rgba(255,255,255,.4)) 66.667% 0/1px 100% no-repeat,
+    linear-gradient(rgba(255,255,255,.4),rgba(255,255,255,.4)) 0 33.333%/100% 1px no-repeat,linear-gradient(rgba(255,255,255,.4),rgba(255,255,255,.4)) 0 66.667%/100% 1px no-repeat}
+.crop-zoom{display:flex;align-items:center;gap:8px;margin-top:8px}
+.crop-zoom button{flex:none;margin:0;min-width:44px;min-height:44px;padding:4px;font-size:20px;line-height:1}
+.crop-zoom input[type=range]{flex:1;min-width:0;margin:0;padding:0;border:0;min-height:32px;accent-color:var(--color-primary)}
+.crop-info{margin:6px 0 0}
+dialog.crop-dialog .dialog-actions{position:sticky;bottom:-16px;margin:12px -18px -16px;padding:10px 18px 16px;border-top:2px solid var(--color-line);background:var(--color-white)}
+dialog.crop-dialog .notice{margin:8px 0 0;font-size:14px}
+#cropTitle:focus{outline:none}
 /* 開催の状態（開催前・開催中・終了の切り替え・記録の自動削除） */
 #scheduleStatus.error{color:var(--color-error)}
 .phase-now{margin:8px 0;line-height:2.1}
@@ -119,4 +153,5 @@ fieldset.pub-field>legend{padding:0 8px;font-weight:700}
 button[aria-pressed="true"]{box-shadow:0 0 0 3px var(--color-mustard)}
 .linkrow{display:flex;flex-wrap:wrap;gap:4px 8px;margin:8px 0}.linkrow a.linkbtn{margin:0}
 #scheduleTimes th{width:1%;font-weight:700}
-@media(max-width:800px){.fish-editor{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:800px){.fish-editor{grid-template-columns:minmax(0,1fr)}.map-edit{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:720px){.crop-keys{display:none}.crop-layout{grid-template-columns:minmax(0,1fr)}dialog.crop-dialog{width:calc(100vw - 16px);padding:12px 12px}dialog.crop-dialog .dialog-actions{margin:12px -12px -12px;padding:10px 12px 12px;bottom:-12px}dialog.crop-dialog .dialog-actions #cropOk{flex:1 1 100%}dialog.crop-dialog .dialog-actions #cropFit,dialog.crop-dialog .dialog-actions #cropCancel{flex:1 1 0}}

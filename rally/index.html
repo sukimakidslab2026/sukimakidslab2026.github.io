@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="https://use.typekit.net/（キットID）.css">
   -->
   <link rel="stylesheet" href="../brand.css?v=b6ff3721">
-  <link rel="stylesheet" href="style.css?v=9fbc5793">
+  <link rel="stylesheet" href="style.css?v=eb99375d">
   <link rel="stylesheet" href="../prize.css?v=d2a04383">
 </head>
 <body>
@@ -138,10 +138,12 @@
     <p class="small">掲示板のQRコードを読み取るたびに図鑑のお魚が1匹ずつ増えます。同じ掲示板のQRコードは何度読み取っても1個です。</p>
   </section>
 
-  <!-- 掲示板のある場所（js/rally-data.js に登録した場所と、管理画面で入力したマイマップを表示します）。
+  <!-- 掲示板のある場所（管理画面で登録した地図の画像・js/rally-data.js に登録した場所・管理画面で入力したマイマップを表示します）。
        最初は隠しておき、管理画面の「公開の設定」で「公開する」にしている間だけ、rally/app.js が表示します（スタンプラリーが始まるまでは、出しません） -->
   <section class="card places-card" id="placesCard" hidden>
     <div class="card-head"><h2>掲示板のある場所</h2></div>
+    <!-- 地図の画像（Googleマップのリストのスクリーンショット）：タップすると、リストを開く。管理画面の「掲示板の地図の画像」で登録した、あるときだけ表示する -->
+    <div id="placesMapImage" class="places-map-image" hidden></div>
     <div id="placesEmbed" class="place-map place-map-all" hidden></div>
     <ul id="placeList" class="place-list"></ul>
     <p id="placesOverview" class="places-overview" hidden></p>
@@ -285,7 +287,7 @@
 <script src="../js/debug-boards.js?v=83411ce9"></script>
 <script src="../js/fish-data.js?v=acd0a4fc"></script>
 <script src="../js/fish.js?v=aabe1ce9"></script>
-<script src="app.js?v=30135aff"></script>
+<script src="app.js?v=ad837330"></script>
 <script src="../js/prize-info.js?v=af6ef26e"></script>
 <script src="../js/site-nav.js?v=cc0a8009"></script>
 </body>

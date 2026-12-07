@@ -241,7 +241,7 @@ const mymapViewUrl=embed=>embed.replace("/maps/d/embed?","/maps/d/viewer?");   /
 const mapFrame=(url,title)=>`<iframe src="${esc(url)}" title="${esc(title)}" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>`;
 const mapButtonLabel=(name,open)=>`${name}の地図を${open?"閉じる":"表示"}`;
 
-function buildPlaces(mymapUrl){
+function buildPlaces(mymapUrl,mapLink="",hasMapImage=false){
   const places=(Array.isArray(window.RALLY_PLACES)?window.RALLY_PLACES:[]).filter(p=>p&&typeof p==="object");
   const preview=window.RALLY_PLACES_PREVIEW!==false;
   const showMap=preview&&window.RALLY_PLACES_PREVIEW_OPEN===true; // true：最初から地図を表示する（画面の近くまで来たときに読み込む）
@@ -249,7 +249,7 @@ function buildPlaces(mymapUrl){
   const viewUrl=embedUrl?mymapViewUrl(embedUrl):"";
   const hasEmbed=!!embedUrl, hasView=!!viewUrl;
   const info=places.map((p,i)=>({name:String(p.name||"").trim()||`場所 ${i+1}`,desc:String(p.description||"").trim(),target:mapTarget(p)}));
-  const anyInfo=info.some(x=>x.desc||x.target)||hasEmbed||hasView;
+  const anyInfo=info.some(x=>x.desc||x.target)||hasEmbed||hasView||!!mapLink||hasMapImage;   // 地図の画像・リンクだけのときも、「準備ができしだい…」とは出さない
 
   // すべての掲示板をまとめた地図（Googleマイマップ）
   const embedBox=$("placesEmbed");
@@ -279,21 +279,64 @@ function buildPlaces(mymapUrl){
     overviewBox.hidden=false;
   } else overviewBox.hidden=true;
 }
+// 掲示板の地図の画像：管理画面の「掲示板の地図の画像」で登録した、Googleマップのリストのスクリーンショット（横4：縦3に切り取ったもの）。タップすると、リストのリンクを開く。
+// リンクは、次の形でなければ、無視する（sql/schema.sql の rally_valid_places_link と、同じ形にする。長さの上限も、同じ 2000 文字）。
+// 画像は、WebP・JPEG の data URL だけを表示する（rally_valid_places_image と同じ種類）。画像は重いので、rally_config には含まれず、地図の近くまで来たときに、1回だけ読み込む。
+const PLACES_LINK_OK=/^https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.(com|co\.jp)\/maps|maps\.google\.(com|co\.jp))[\/?][A-Za-z0-9._~:\/?#@!$&()*+,;=%-]{4,}$/;
+const PLACES_IMAGE_OK=/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+\/]+={0,2}$/;
+const placesLinkOf=v=>typeof v==="string"&&v.length<=2000&&PLACES_LINK_OK.test(v)?v:"";
+const MAP_IMAGE_ALT="掲示板の場所を示した地図（Googleマップ）";
+let placesImageToken=0, placesImageObserver=null;
+function buildMapImage(link,hasImage){
+  const box=$("placesMapImage");
+  placesImageToken++;
+  const token=placesImageToken;
+  if(placesImageObserver){ placesImageObserver.disconnect(); placesImageObserver=null; }
+  if(!link&&!hasImage){ box.innerHTML=""; box.hidden=true; return; }
+  const openBtn=`<span class="btn places-map-open"><svg class="icon" width="18" height="18" aria-hidden="true"><use href="#icon-pin"></use></svg>Googleマップで地図を開く</span>`;
+  const wrap=inner=>link?`<a class="places-map-link" href="${esc(link)}" target="_blank" rel="noopener noreferrer">${inner}</a>`:`<div class="places-map-link">${inner}</div>`;
+  // 画像を読み込むまで（読み込めなかったときは、画像なしで、リンクのボタンだけ）
+  const show=pic=>{ box.innerHTML=wrap(`${pic}${link?openBtn:""}`); box.hidden=!(pic||link); };
+  if(!hasImage){ show(""); return; }
+  show(`<span class="places-map-pic is-wait"><span class="places-map-wait">地図を読み込み中…</span></span>`);
+  const load=async()=>{
+    if(placesImageObserver){ placesImageObserver.disconnect(); placesImageObserver=null; }
+    try{
+      const data=await callRpc("rally_places_map_image",{});
+      if(token!==placesImageToken) return;   // そのあいだに、設定が変わった（古い結果は使わない）
+      if(typeof data!=="string"||data.length>420000||!PLACES_IMAGE_OK.test(data)) throw new Error("places image: invalid");
+      show(`<span class="places-map-pic"><img src="${data}" width="1200" height="900" alt="${esc(MAP_IMAGE_ALT)}" decoding="async"></span>`);
+    } catch(error){
+      if(token!==placesImageToken) return;
+      console.error(error);
+      show("");
+      placesKey="";   // 次に設定を読み込んだとき（開き直したとき）に、もう一度、読み込む
+    }
+  };
+  if(typeof IntersectionObserver==="function"){
+    placesImageObserver=new IntersectionObserver(entries=>{ if(entries.some(e=>e.isIntersecting)) load(); },{rootMargin:"400px 0px"});
+    placesImageObserver.observe(box);
+  } else load();
+}
 // 掲示板の地図（「掲示板のある場所」）：管理画面の「公開の設定」で「公開する」にしている間だけ表示する。
-// 公開していないとき（設定がないとき・読み込めないときも）は、何も作らない（Googleにも接続しない）。
+// 公開していないとき（設定がないとき・読み込めないときも）は、何も作らない（Googleにも接続しない・地図の画像も読み込まない）。
 let placesKey="";
 function applyPlaces(config){
   const open=!!config&&config.places_public===true;
   const url=open&&typeof config.mymap_embed_url==="string"?config.mymap_embed_url:"";
-  const key=open?`1|${url}`:"0";
+  const mapLink=open?placesLinkOf(config.places_map_link):"";
+  const mapVersion=open&&typeof config.places_map_version==="string"&&/^[0-9]{1,30}$/.test(config.places_map_version)?config.places_map_version:"";   // 古いSQLは、返さない（地図の画像は出ない）
+  const key=open?`1|${url}|${mapLink}|${mapVersion}`:"0";
   if(key===placesKey) return;   // 変わっていないときは、作り直さない（地図の位置が、もとに戻らないように）
   placesKey=key;
   if(!open){
     $("placesEmbed").innerHTML=""; $("placeList").innerHTML=""; $("placesOverview").innerHTML="";
+    buildMapImage("",false);
     $("placesCard").hidden=true;
     return;
   }
-  buildPlaces(url);
+  buildPlaces(url,mapLink,!!mapVersion);
+  buildMapImage(mapLink,!!mapVersion);
   $("placesCard").hidden=false;
 }
 

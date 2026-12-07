@@ -23,17 +23,19 @@ function notify(text,isError=false){
  const el=$("notice");el.textContent=text;el.hidden=false;el.classList.toggle("error",isError);
  clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>{el.hidden=true},isError?12000:7000);
 }
-// 画面は5つ：メニュー（ログイン後の最初の画面）／アンケート・集計（#survey）／スタンプ設定（#stamps）／公開の設定（#publish）／開催の状態（#schedule）。URLの # で切り替わる
-const SECTIONS={menu:"adminMenu",survey:"dashboard",stamps:"stampSettings",publish:"publishSettings",schedule:"scheduleSettings"};
+// 画面は6つ：メニュー（ログイン後の最初の画面）／アンケート・集計（#survey）／スタンプ設定（#stamps）／公開の設定（#publish）／掲示板の地図の画像（#placesmap）／開催の状態（#schedule）。URLの # で切り替わる
+const SECTIONS={menu:"adminMenu",survey:"dashboard",stamps:"stampSettings",publish:"publishSettings",placesmap:"placesMapSettings",schedule:"scheduleSettings"};
 let loggedIn=false,currentSection="";
-const routeFromHash=()=>{const h=location.hash.replace(/^#/,"");return h==="survey"||h==="stamps"||h==="publish"||h==="schedule"?h:"menu";};
+const routeFromHash=()=>{const h=location.hash.replace(/^#/,"");return h==="survey"||h==="stamps"||h==="publish"||h==="placesmap"||h==="schedule"?h:"menu";};
 function showSection(name){
+ if(name!=="placesmap"&&mapSaved){mapPending=null;mapRemove=false;$("mapLinkInput").value=mapSaved.link;}   // 掲示板の地図の画像：確認のうえで離れたとき、保存していない変更は、捨てる（そのあとに、閉じるときの確認が出ないように）
  currentSection=name;
  $("login").hidden=true;
  for(const [key,id] of Object.entries(SECTIONS))$(id).hidden=key!==name;
  if(name==="survey")loadDashboard();
  if(name==="stamps")loadStampSettings();
  if(name==="publish")loadPublishSettings();
+ if(name==="placesmap")loadMapSettings();
  if(name==="schedule")loadSchedule();
  window.scrollTo(0,0);
 }
@@ -52,7 +54,7 @@ function loginErrorMessage(error){
 }
 function dbHint(error){
  const m=String(error?.message||error);
- return /admin_stats|v_admin_|prize_shipping|excluded_participants|admin_set_excluded|rally_config|admin_set_fish_order|admin_rally_info|admin_set_rally_info|admin_rally_schedule|admin_set_phase_override|admin_delete_archive|rally_archive|rally_settings|admin_reset_progress|admin_full_reset_many|admin_delete_surveys|participant_resets|schema cache|does not exist/.test(m)
+ return /admin_stats|v_admin_|prize_shipping|excluded_participants|admin_set_excluded|rally_config|admin_set_fish_order|admin_rally_info|admin_set_rally_info|admin_places_map|admin_set_places_map|rally_places_map|admin_rally_schedule|admin_set_phase_override|admin_delete_archive|rally_archive|rally_settings|admin_reset_progress|admin_full_reset_many|admin_delete_surveys|participant_resets|schema cache|does not exist/.test(m)
   ?`${m}（Supabaseで最新の sql/schema.sql を実行したか確認してください）`:m;
 }
 
@@ -481,7 +483,7 @@ $("loginForm").onsubmit=async e=>{
  await enter();
 };
 const logout=async()=>{await db.auth.signOut();location.hash="";location.reload();};
-["logoutBtn","logoutBtnMenu","logoutBtnStamps","logoutBtnPublish","logoutBtnSchedule"].forEach(id=>{$(id).onclick=logout;});
+["logoutBtn","logoutBtnMenu","logoutBtnStamps","logoutBtnPublish","logoutBtnMap","logoutBtnSchedule"].forEach(id=>{$(id).onclick=logout;});
 $("refreshBtn").onclick=()=>loadDashboard();
 $("autoRefresh").onchange=()=>{renderStatus();if($("autoRefresh").checked&&Date.now()-lastLoaded>REFRESH_MS)loadDashboard(true);};
 $("showExcluded").onchange=()=>{renderParticipants();renderSurveys();renderShipping();scanLimit=SCAN_PAGE;reloadScans();};
@@ -715,6 +717,133 @@ $("publishSave").onclick=async()=>{
  setPublishStatus(`保存しました（${fmt(infoSaved.at)}）。参加者の画面には、次に開いたとき（再読み込みしたとき）から、反映されます。`);
 };
 
+// ---- 掲示板の地図の画像：Googleマップのリストのスクリーンショット（横4：縦3に切り取る。admin/crop.js）と、タップしたときに開くリンク（rally_places_map）----
+// 保存するまでは、参加者の画面は変わらない。参加者に見せるかどうかは、「公開の設定」の「掲示板の地図」で決める（公開するまでは、参加者には返らない）。
+const PLACES_LINK_OK=/^https:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps|(www\.)?google\.(com|co\.jp)\/maps|maps\.google\.(com|co\.jp))[\/?][A-Za-z0-9._~:\/?#@!$&()*+,;=%-]{4,}$/;   // sql/schema.sql の rally_valid_places_link・rally/app.js の PLACES_LINK_OK と、同じ形（長さの上限 2000 文字も、同じ）
+const PLACES_HOWTO="Googleマップのリストの「共有」→「リンクをコピー」で、コピーしたリンク（https://maps.app.goo.gl/…）を、そのまま貼り付けてください。";
+// 貼り付けられたもの（リストの名前といっしょにコピーされた文字でもよい）から、保存する形のリンクを取り出す。
+// 戻り値：{empty:true}（空）／{url}（保存する形のリンク）／{error}（読み取れない理由）
+function parsePlacesLink(raw){
+ const text=String(raw||"").trim();
+ if(!text)return {empty:true};
+ const found=/https?:\/\/[^\s<>"'　]+/i.exec(text);
+ if(!found)return {error:`リンク（https://…）が見つかりません。${PLACES_HOWTO}`};
+ let url=found[0].replace(/[)\]、。」』,.;]+$/,"");
+ if(/^http:\/\//i.test(url))url=`https://${url.slice(7)}`;   // http は、https に直す（保存できるのは https だけ）
+ if(url.length>2000)return {error:"リンクが長すぎます（2000文字まで）。"};
+ if(!PLACES_LINK_OK.test(url))return {error:`Googleマップのリンクではありません（maps.app.goo.gl・google.com/maps などのリンクだけ使えます）。${PLACES_HOWTO}`};
+ return {url};
+}
+let mapSaved=null,mapPending=null,mapRemove=false,mapPublic=null;
+// mapSaved：保存済みの設定 {link:"リンク（なければ空）",image:"画像の data URL（なければ空）",at:"保存した日時"}
+// mapPending：新しく切り取った、まだ保存していない画像 {dataUrl,width,height,bytes,type}（なければ null）。mapRemove：保存済みの画像を、保存と同時に削除する
+// mapPublic：いま「掲示板のある場所」を公開しているか（読めなかったときは null）
+const setMapStatus=(text,isError=false)=>{const el=$("mapStatus");el.textContent=text;el.classList.toggle("error",isError);};
+const kb=bytes=>`${Math.max(1,Math.round(bytes/1024))} KB`;
+function readMap(){return {link:parsePlacesLink($("mapLinkInput").value)};}
+const mapShownImage=()=>mapPending?mapPending.dataUrl:mapRemove?"":(mapSaved?.image||"");
+function mapDirty(){
+ if(!mapSaved)return false;
+ const f=readMap();
+ return !!mapPending||mapRemove||(f.link.empty?"":f.link.url||"\u0000")!==mapSaved.link;
+}
+function applyMap(data){
+ mapSaved={link:PLACES_LINK_OK.test(data?.link||"")?data.link:"",image:typeof data?.image==="string"?data.image:"",at:data?.updated_at||""};
+ mapPending=null;mapRemove=false;
+ $("mapLinkInput").value=mapSaved.link;
+ $("mapForm").disabled=false;
+ renderMap();
+}
+function renderMap(){
+ if(!mapSaved)return;
+ const f=readMap(),dirty=mapDirty(),shown=mapShownImage();
+ // いま参加者の画面に出ている内容
+ const cur=$("mapCurrent");
+ cur.hidden=false;
+ const where=mapPublic===true?"「掲示板のある場所」は、公開中です。保存した画像・リンクは、参加者の画面に表示されます。":mapPublic===false?"「掲示板のある場所」は、まだ公開していません。公開するまでは、保存した画像・リンクは、参加者の画面には表示されません（「公開の設定」で「公開する」にします）。":"";
+ cur.textContent=`保存済み：画像は${mapSaved.image?"あります":"ありません"}／リンクは${mapSaved.link?"入力済みです":"入力されていません"}。${where}`;
+ // リンク
+ const state=$("mapLinkState");
+ state.classList.remove("error","ok");
+ const test=$("mapLinkTest");
+ if(f.link.empty){state.textContent="入力されていません。画像をタップしても、何も開きません（画像だけが表示されます）。";test.hidden=true;}
+ else if(f.link.error){state.textContent=f.link.error;state.classList.add("error");test.hidden=true;}
+ else{state.textContent="✓ Googleマップのリンクとして読み取れました。";state.classList.add("ok");test.hidden=false;test.href=f.link.url;}
+ // 画像（参加者の画面でのイメージ）
+ const pic=$("mapMockImg");
+ if(shown){if(pic.getAttribute("src")!==shown)pic.src=shown;}else pic.removeAttribute("src");
+ pic.hidden=!shown;$("mapMockEmpty").hidden=!!shown;
+ $("mapMockBtn").hidden=!f.link.url;
+ $("mapRemove").disabled=!shown;
+ const is=$("mapImageState");
+ is.classList.remove("error","ok");
+ if(mapPending){is.textContent=`✓ 切り取った新しい画像です（${mapPending.width}×${mapPending.height}・約 ${kb(mapPending.bytes)}）。「保存する」を押すと、反映されます。`;is.classList.add("ok");}
+ else if(mapRemove)is.textContent="画像を削除します。「保存する」を押すと、画像がなくなります。";
+ else if(mapSaved.image)is.textContent="保存済みの画像です。別の画像にするときは、「画像を選んで、切り取る」を押してください。";
+ else is.textContent="画像は、まだ登録されていません。";
+ $("mapSave").disabled=!dirty||!!f.link.error;
+ $("mapReset").disabled=!dirty;
+}
+async function loadMapSettings(){
+ setMapStatus("読み込み中…");
+ const [mapRes,infoRes]=await Promise.all([db.rpc("admin_places_map"),db.rpc("admin_rally_info")]);
+ mapPublic=infoRes.error?null:infoRes.data?.places_public===true;
+ if(mapRes.error){console.error(mapRes.error);mapSaved=null;$("mapForm").disabled=true;$("mapCurrent").hidden=true;$("mapSave").disabled=true;$("mapReset").disabled=true;return setMapStatus(`読み込めませんでした：${dbHint(mapRes.error)}`,true);}
+ applyMap(mapRes.data);
+ setMapStatus(mapSaved.at?`最終保存：${fmt(mapSaved.at)}`:"まだ保存していません。");
+}
+$("mapLinkInput").addEventListener("input",renderMap);
+$("mapReset").onclick=()=>{if(!mapSaved)return;applyMap({link:mapSaved.link,image:mapSaved.image,updated_at:mapSaved.at});setMapStatus("保存した内容に戻しました。");};
+$("mapRemove").onclick=()=>{
+ if(!mapSaved)return;
+ if(mapPending)mapPending=null;else if(mapSaved.image)mapRemove=true;
+ renderMap();
+};
+// 画像を選ぶ（ボタン・ドラッグ）→ 切り取る画面 → 決定したら、保存前の画像として、イメージに表示する
+async function pickMapImage(file){
+ if(!file||!mapSaved)return;
+ const is=$("mapImageState");
+ try{
+  const result=await MapCrop.choose(file);
+  if(!result){renderMap();return;}   // キャンセル：何も変えない
+  mapPending=result;mapRemove=false;
+  setMapStatus("画像を切り取りました。内容を確かめて、「保存する」を押してください。");
+  renderMap();
+ }catch(error){
+  console.error(error);
+  renderMap();
+  is.textContent=error.message||"画像を読み込めませんでした。";is.classList.remove("ok");is.classList.add("error");
+ }finally{
+  const a=document.activeElement;
+  if(!a||a===document.body||(a.closest&&a.closest("#cropDialog")))$("mapPick").focus({preventScroll:true});   // 切り取りの画面を閉じたあと、キーボードの操作が、迷子にならないように
+ }
+}
+$("mapPick").onclick=()=>$("mapFile").click();
+$("mapFile").addEventListener("change",()=>{const file=$("mapFile").files[0];$("mapFile").value="";pickMapImage(file);});
+{
+ const drop=$("mapMock");
+ drop.addEventListener("dragover",e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes("Files")){e.preventDefault();drop.classList.add("is-over");}});
+ drop.addEventListener("dragleave",()=>drop.classList.remove("is-over"));
+ drop.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("is-over");pickMapImage(e.dataTransfer?.files?.[0]);});
+}
+$("mapSave").onclick=async()=>{
+ const f=readMap();
+ if(f.link.error)return setMapStatus(f.link.error,true);
+ if(mapShownImage()&&f.link.empty&&!confirm("リンクが入力されていません。参加者が画像をタップしても、何も開きません。\nこのまま保存しますか？"))return;
+ $("mapSave").disabled=true;setMapStatus("保存しています…");
+ const args={p_link:f.link.url||null};
+ if(mapPending)args.p_image=mapPending.dataUrl;else if(mapRemove)args.p_remove_image=true;
+ const {data,error}=await db.rpc("admin_set_places_map",args);
+ if(error){
+  console.error(error);renderMap();
+  const m=String(error.message);
+  const bad=/invalid places link/.test(m)?"リンクの形が正しくありません。":/invalid places image/.test(m)?"画像が、保存できる形ではありません（大きさは、約300KBまでです）。もう一度、切り取りなおしてください。":dbHint(error);
+  return setMapStatus(`保存できませんでした：${bad}`,true);
+ }
+ applyMap({link:data?.link,image:mapPending?mapPending.dataUrl:mapRemove?"":mapSaved.image,updated_at:data?.updated_at});
+ setMapStatus(`保存しました（${fmt(mapSaved.at)}）。${mapPublic===true?"参加者の画面には、次に開いたとき（再読み込みしたとき）から、反映されます。":"「掲示板のある場所」を公開するまでは、参加者の画面には表示されません。"}`);
+};
+
 // ---- 開催の状態：時刻どおりの状態・30分だけの手動の切り替え・記録の自動削除・保存した記録 ----
 // スタンプを獲得できるのは、開催の期間（開催開始日の 0:00 〜 開催終了日の 23:59:59）の間だけ。期間の外では、スタンプのQRコードを読み取ると、「開催まで待ってね」「開催終了しました」の画面が出る。
 // 手動の切り替えは、30分だけ有効（サーバーが期限を持っていて、過ぎると、自動で、時刻どおりに戻る）。
@@ -871,9 +1000,9 @@ $("archiveBody").onclick=async e=>{
  await loadSchedule(true);
 };
 
-// 保存していない変更があるまま、画面を閉じたり、メニューに戻ったりしないように確認する（スタンプ設定・公開の設定）
-const dirtyOf=name=>name==="stamps"?fishDirty():name==="publish"?infoDirty():false;
-window.addEventListener("beforeunload",e=>{if(fishDirty()||infoDirty()){e.preventDefault();e.returnValue="";}});
+// 保存していない変更があるまま、画面を閉じたり、メニューに戻ったりしないように確認する（スタンプ設定・公開の設定・掲示板の地図の画像）
+const dirtyOf=name=>name==="stamps"?fishDirty():name==="publish"?infoDirty():name==="placesmap"?mapDirty():false;
+window.addEventListener("beforeunload",e=>{if(fishDirty()||infoDirty()||mapDirty()){e.preventDefault();e.returnValue="";}});
 window.addEventListener("hashchange",()=>{
  if(!loggedIn)return;
  const next=routeFromHash();

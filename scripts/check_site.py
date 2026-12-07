@@ -1119,6 +1119,120 @@ def check_gallery():
            "メニュー・トップページからの入口、一時停止のボタン・視差効果を減らす・スワイプが、そろっています")
 
 
+def src_count(text, needle):
+    return text.count(needle)
+
+
+def check_places_map():
+    """掲示板の地図の画像（Googleマップのリストのスクリーンショット）：SQL（公開するまで返さない・形の検査・権限）・参加者の画面（公開のときだけ・形の再検査）・管理画面（切り取り：横4：縦3）"""
+    sql, rally_js, rally_html, rally_css = read("sql/schema.sql"), read("rally/app.js"), read("rally/index.html"), read("rally/style.css")
+    admin_js, admin_html, admin_css, crop_js = read("admin/app.js"), read("admin/index.html"), read("admin/style.css"), read("admin/crop.js")
+    problems = []
+
+    # --- SQL：表・権限・公開するまで返さない ---
+    if not re.search(r"create table if not exists public\.rally_places_map \(.*?check \(id = 1\).*?link text check \(link is null or public\.rally_valid_places_link\(link\)\).*?image text check \(image is null or public\.rally_valid_places_image\(image\)\)", sql, flags=re.S):
+        problems.append("sql/schema.sql: rally_places_map（1行・リンクと画像の形の検査つき）の表がありません")
+    if "alter table public.rally_places_map enable row level security;" not in sql:
+        problems.append("sql/schema.sql: rally_places_map の行レベルセキュリティ（RLS）が有効になっていません")
+    if not re.search(r"revoke all on public\.[^;]*public\.rally_places_map from public, anon, authenticated;", sql, flags=re.S):
+        problems.append("sql/schema.sql: rally_places_map への直接のアクセスを、閉じていません（revoke）")
+    cfg = re.search(r"create or replace function public\.rally_config\(\).*?\n\$\$;", sql, flags=re.S)
+    if not cfg or "'places_map_link', case when coalesce(s.places_public, false) then m.link end" not in cfg.group(0) \
+       or not re.search(r"'places_map_version', case when coalesce\(s\.places_public, false\) and m\.image is not null", cfg.group(0)) \
+       or "'image'" in cfg.group(0) or "m.image," in cfg.group(0):
+        problems.append("sql/schema.sql: rally_config は、地図のリンク・版を、places_public が true のときだけ返し、画像そのものは含めない決まりです")
+    img = re.search(r"create or replace function public\.rally_places_map_image\(\).*?\n\$\$;", sql, flags=re.S)
+    if not img or "coalesce(s.places_public, false)" not in img.group(0) or "security definer" not in img.group(0):
+        problems.append("sql/schema.sql: rally_places_map_image は、places_public が true のときだけ画像を返す決まりです")
+    if "revoke all on function public.rally_places_map_image() from public;" not in sql or "grant execute on function public.rally_places_map_image() to anon, authenticated;" not in sql:
+        problems.append("sql/schema.sql: rally_places_map_image の権限（誰でも読める）がありません")
+    for fn, sig in (("admin_places_map", "()"), ("admin_set_places_map", "(text, text, boolean)")):
+        body = re.search(r"create or replace function public\." + fn + r"\(.*?\n\$\$;", sql, flags=re.S)
+        if not body or "public.is_admin()" not in body.group(0):
+            problems.append(f"sql/schema.sql: {fn} が、管理者かどうかを確かめていません")
+        if f"revoke all on function public.{fn}{sig} from public, anon;" not in sql or f"grant execute on function public.{fn}{sig} to authenticated;" not in sql:
+            problems.append(f"sql/schema.sql: {fn}{sig} の権限（管理者だけ）がありません")
+    setter = re.search(r"create or replace function public\.admin_set_places_map\(.*?\n\$\$;", sql, flags=re.S)
+    if not setter or not all(k in setter.group(0) for k in ("invalid places link", "invalid places image", "conflicting image arguments", "coalesce(v_image, image)")):
+        problems.append("sql/schema.sql: admin_set_places_map が、形の検査・画像を省略したときの「そのまま」・同時指定の拒否を、していません")
+
+    # --- 形：リンクは SQL・参加者の画面・管理画面で同じ。画像は webp・jpeg だけ ---
+    link_sql = re.search(r"p_url ~ '(\^https://\(maps[^']+)'", sql)
+    forms = {"sql/schema.sql": link_sql.group(1) if link_sql else None}
+    for rel, src in (("rally/app.js", rally_js), ("admin/app.js", admin_js)):
+        m = re.search(r"PLACES_LINK_OK=/(\^.+?\$)/;", src)
+        forms[rel] = m.group(1).replace("\\/", "/") if m else None
+    if None in forms.values():
+        problems.append("リンクの形（PLACES_LINK_OK / rally_valid_places_link）が、" + "・".join(k for k, v in forms.items() if v is None) + " に見つかりません")
+    elif len(set(forms.values())) != 1:
+        problems.append("リンクの形（正規表現）が、SQL・参加者の画面・管理画面で、一致していません")
+    if "length(p_url) <= 2000" not in sql or src_count(rally_js, "v.length<=2000") < 1 or "url.length>2000" not in admin_js:
+        problems.append("リンクの長さの上限（2000文字）が、SQL・参加者の画面・管理画面で、そろっていません")
+    if "data:image/webp;base64,UklGR" not in sql or "data:image/jpeg;base64,/9j/" not in sql or "image/png" in sql.split("rally_valid_places_image", 1)[1].split("$$;", 1)[0]:
+        problems.append("sql/schema.sql: rally_valid_places_image が、WebP・JPEG（中身の印つき）だけを受け付けていません")
+    if not re.search(r"PLACES_IMAGE_OK=/\^data:image\\/\(webp\|jpeg\);base64,", rally_js):
+        problems.append("rally/app.js: 地図の画像は、WebP・JPEG の data URL だけを表示する決まりです（PLACES_IMAGE_OK）")
+    if "svg" in rally_js.split("PLACES_IMAGE_OK", 1)[1].split("\n", 1)[0].lower():
+        problems.append("rally/app.js: 地図の画像に、SVG を許してはいけません")
+    # 大きさの上限は、SQL（300,000バイト）と切り取りの画面で同じ
+    if "length(v_bytes) between 100 and 300000" not in sql or not re.search(r"const MAX_BYTES=300000;", crop_js):
+        problems.append("画像の大きさの上限（300,000バイト）が、sql/schema.sql と admin/crop.js で、そろっていません")
+
+    # --- 参加者の画面：公開のときだけ・リンクは別のタブ・隠した状態から始める ---
+    if not re.search(r'<div id="placesMapImage" class="places-map-image" hidden></div>', rally_html):
+        problems.append("rally/index.html: 地図の画像の枠（#placesMapImage）が、最初から隠されていません")
+    if "const mapVersion=open&&" not in rally_js or "const mapLink=open?" not in rally_js:
+        problems.append("rally/app.js: 地図の画像・リンクは、公開のとき（open）だけ使う決まりです（applyPlaces）")
+    if rally_js.count('callRpc("rally_places_map_image"') != 1 or "IntersectionObserver" not in rally_js:
+        problems.append("rally/app.js: 地図の画像は、画面の近くまで来たとき（IntersectionObserver）に、1か所だけで読み込む決まりです")
+    if 'target="_blank" rel="noopener noreferrer"' not in rally_js.split("function buildMapImage", 1)[1].split("function applyPlaces", 1)[0]:
+        problems.append("rally/app.js: 地図の画像のリンクは、別のタブ（target=_blank）・rel=\"noopener noreferrer\" で開く決まりです")
+    if re.search(r"store\.set\(\s*[\"']?\w*(places|map_?image)", rally_js, flags=re.I):
+        problems.append("rally/app.js: 地図の画像・リンクを、端末に保存してはいけません（新しい保存の項目は、reset/ の消去の対象に入れる決まりです）")
+    if not re.search(r"\.places-map-pic\{[^}]*aspect-ratio:4/3", rally_css):
+        problems.append("rally/style.css: 地図の画像の枠（.places-map-pic）が、横4：縦3（aspect-ratio:4/3）ではありません")
+
+    # --- 管理画面：切り取りの枠は 横4：縦3（参加者の画面と同じ）で固定 ---
+    if not re.search(r"const RATIO_W=4, RATIO_H=3;", crop_js):
+        problems.append("admin/crop.js: 切り取りの枠の比（RATIO_W・RATIO_H）が、横4：縦3ではありません")
+    stage = re.search(r"\.crop-stage\{[^}]*aspect-ratio:(\d+)/(\d+)", admin_css)
+    frame = re.search(r"\.crop-frame\{[^}]*left:([\d.]+)%;top:([\d.]+)%;width:([\d.]+)%;height:([\d.]+)%", admin_css)
+    if not stage or not frame:
+        problems.append("admin/style.css: 切り取りの枠（.crop-stage・.crop-frame）が見つかりません")
+    else:
+        sw, sh = float(stage.group(1)), float(stage.group(2))
+        fw, fh = float(frame.group(3)) / 100 * sw, float(frame.group(4)) / 100 * sh
+        if abs(fw / fh - 4 / 3) > 0.002:
+            problems.append(f"admin/style.css: 切り取りの枠の比が 横4：縦3 になっていません（{fw:.2f}：{fh:.2f}）")
+        left, top = float(frame.group(1)) / 100 * sw, float(frame.group(2)) / 100 * sh
+        if abs(left * 2 + fw - sw) > 0.05 or abs(top * 2 + fh - sh) > 0.05:
+            problems.append("admin/style.css: 切り取りの枠が、画面の中央にありません")
+    if not re.search(r"\.map-mock-pic,\.crop-preview\{[^}]*aspect-ratio:4/3", admin_css):
+        problems.append("admin/style.css: 地図のイメージ（.map-mock-pic・.crop-preview）が、横4：縦3ではありません")
+    if 'id="cropPreview" class="crop-preview" width="600" height="450"' not in admin_html:
+        problems.append("admin/index.html: プレビューの画面（#cropPreview）が、横4：縦3（600×450）ではありません")
+    for needle in ('href="#placesmap"', 'id="placesMapSettings"', 'id="mapLinkInput"', 'id="mapPick"', 'id="mapFile"', 'id="mapSave"', 'id="logoutBtnMap"', 'id="cropDialog"', 'id="cropStage"', 'id="cropFrame"', 'id="cropZoom"', 'id="cropOk"', 'id="cropCancel"', 'id="cropFit"', 'id="cropIn"', 'id="cropOut"'):
+        if needle not in admin_html:
+            problems.append(f"admin/index.html に「{needle}」がありません")
+    if admin_html.find('<script src="crop.js') == -1 or admin_html.find('<script src="crop.js') > admin_html.find('<script src="app.js'):
+        problems.append("admin/index.html: crop.js を、app.js より前に読み込んでいません")
+    for needle in ("admin_places_map", "admin_set_places_map", "p_remove_image", "MapCrop.choose", "mapDirty", 'placesmap:"placesMapSettings"', '"logoutBtnMap"', "parsePlacesLink"):
+        if needle not in admin_js:
+            problems.append(f"admin/app.js に「{needle}」がありません")
+    if 'name==="placesmap"?mapDirty()' not in admin_js or "fishDirty()||infoDirty()||mapDirty()" not in admin_js:
+        problems.append("admin/app.js: 掲示板の地図の画像に、保存していない変更があるまま移動・閉じようとしたときの確認（dirtyOf・beforeunload）がありません")
+    for needle in ("setPointerCapture", "wheel", "ArrowLeft", "RATIO_H/RATIO_W", "image/webp", "image/jpeg", "MAX_BYTES"):
+        if needle not in crop_js:
+            problems.append(f"admin/crop.js に「{needle}」がありません")
+    if "service_role" in crop_js or "service_role" in admin_js.split("PLACES_LINK_OK", 1)[-1][:100]:
+        problems.append("秘密鍵の名前が、切り取りの処理の中にあります")
+
+    if problems:
+        bad("；".join(problems[:8]))
+    else:
+        ok("掲示板の地図の画像：SQL（別の表・公開するまで返さない・リンクと画像の形の検査・権限）、参加者の画面（公開のときだけ・近くまで来たら読み込む・別のタブで開く）、管理画面（切り取りの枠は横4：縦3で固定・画像は WebP/JPEG・300KBまで）が、そろっています")
+
+
 def check_survey_questions():
     """アンケートの新しい質問（楽しかったか・はい／いいえの3問・きっかけ・ご意見）と、ルール①のポスターの見本の画像"""
     raw_html, js, sql = read("survey/index.html"), read("survey/app.js"), read("sql/schema.sql")
@@ -1514,6 +1628,9 @@ def main():
 
     print("35. ギャラリー（ワークショップの様子）")
     check_gallery()
+
+    print("36. 掲示板の地図の画像（Googleマップのリストのスクリーンショット）と、管理画面の切り取り")
+    check_places_map()
 
     print()
     print(f"結果：{len(failures)} 件の問題、{len(warnings)} 件の注意")
