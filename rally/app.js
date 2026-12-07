@@ -835,6 +835,36 @@ async function syncReset(quiet=false,keepStamp=""){
   return false;
 }
 
+// 開催が始まったあとに開いた端末：開催の開始（open_at）より前に取ったスタンプ（動作確認のスタンプ）を、この端末から消す。
+// 開催前の記録は、開催開始の1秒前の自動削除で、サーバーからは消える。そのとき、サーバーに記録が残っている端末は、syncReset（完全リセット）で、自分で消える。
+// 残っていない端末（サーバーの記録を直接消したあとの端末・サーバーに届かなかったスタンプを持つ端末）には、サーバーから、リセットを知らせられない。
+// そこで、端末が、取った時刻が開催開始より前かで判断して、自分で消す（時刻が読めないスタンプは、旧いものとして消す）。
+// 消さないと、未送信分の再送などで、開催前のスタンプが、本番のスタンプとして、サーバーに記録されてしまう。
+// 設定が読み込めていない・旧いSQL（phase・open_at がない）・開催前・デバッグモードのときは、何もしない。戻り値：消したスタンプの数
+function dropPreOpenStamps(){
+  const cfg=lastConfig;
+  if(debugOn||!cfg||(cfg.phase!=="open"&&cfg.phase!=="closed")) return 0;
+  const openMs=Date.parse(cfg.open_at);
+  if(!Number.isFinite(openMs)) return 0;
+  const stamps=readStampList(stampsKey), pending=getPending();
+  if(!stamps.length&&!pending.length) return 0;
+  const times=getStampTimes();
+  const keep=stamps.filter(code=>{ const t=hasOwn(times,code)&&typeof times[code]==="string"?Date.parse(times[code]):NaN; return Number.isFinite(t)&&t>=openMs; });
+  const keepPending=pending.filter(code=>keep.includes(code));
+  if(keep.length===stamps.length&&keepPending.length===pending.length) return 0;
+  if(keep.length){
+    store.set(stampsKey,JSON.stringify(keep));
+    store.set(timesKey,JSON.stringify(Object.fromEntries(keep.map(code=>[code,times[code]]))));
+  } else {
+    store.remove(stampsKey); store.remove(timesKey);
+  }
+  setPending(keepPending);
+  // 条件の個数に満たなければ、アンケートの回答済みの印も、アンケートへの案内も、開催前のものなので、消す
+  if(keep.length<PRIZE_REQUIRED){ store.remove(surveyKey); $("surveyLink").hidden=true; }
+  render(keep);
+  return stamps.length-keep.length;
+}
+
 // 別のタブで、この端末の履歴がすべて消された（reset/ ページ）ときは、このタブも開き直す
 // （開いたままだと、消えたはずの古いスタンプや参加者IDを、書き戻してしまうため）。localStorage.clear() が呼ばれたとき、storage イベントの key は null になる。
 window.addEventListener("storage",event=>{ if(event.key===null) location.reload(); });
@@ -994,6 +1024,12 @@ async function loadConfig(){
   try{
     const config=await callRpc("rally_config",{});
     lastConfig=config&&typeof config==="object"?config:null;
+    try{   // 開催が始まったあとに開いたら、開催前のスタンプを消す（QRコードを読み取ったときは、その結果が出るので、知らせは出さない）
+      if(dropPreOpenStamps()>0&&resultEl.hidden&&!new URLSearchParams(location.search).has("stamp")){
+        showResult({tone:"info",seal:null,kicker:"RESET",title:phrases("スタンプを","最初に戻しました"),
+          body:"開催が始まる前に集めたスタンプ（動作確認のスタンプ）を消しました。掲示板のQRコードを読み取ってもういちど集めよう！"});
+      }
+    } catch(error){ console.error(error); }
     try{ applyPublicInfo(config); } catch(error){ console.error(error); }   // 地図・開催開始日の表示で、万一エラーが起きても、お魚の順番の更新は続ける
     const order=Fish.normalizeOrder(config&&config.fish_order);
     if(!order) return;
@@ -1109,6 +1145,7 @@ async function init(){
   render(current);
   if(storageBlocked) $("storageNote").hidden=false;
   await resetReady;   // スタンプの記録や、未送信分の再送は、リセットの確認のあとに行う（リセット前の記録を、送り直さないように）
+  await configReady;  // 開催前に取ったスタンプの削除（dropPreOpenStamps）も、設定の読み込みのあとに行われる。読み取りや再送は、そのあとにする（開始は同時なので、待つ時間は、増えない）
   if(wiping) return;  // 完全リセットで、開き直している最中
   // 管理者の完全リセットで、この端末の履歴がすべて消えて、開き直したあと：知らせを出す（QRを読み取ったときは、その結果を出す）
   let fullResetNotice=false;

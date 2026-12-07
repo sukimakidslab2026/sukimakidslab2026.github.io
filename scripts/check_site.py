@@ -1123,6 +1123,50 @@ def src_count(text, needle):
     return text.count(needle)
 
 
+def check_pre_open_drop():
+    """開催が始まったあとに開いた端末は、開催前に取ったスタンプ（動作確認のスタンプ）を、自分で消す（サーバーに記録がない端末も）"""
+    js = read("rally/app.js")
+    problems = []
+    fn = re.search(r"function dropPreOpenStamps\(\)\{.*?\n\}\n", js, flags=re.S)
+    if not fn:
+        problems.append("rally/app.js: dropPreOpenStamps（開催前に取ったスタンプを、端末から消す関数）がありません")
+    else:
+        body = fn.group(0)
+        needles = {
+            "debugOn": "デバッグモードのときは、何もしない（別の保存先）",
+            'cfg.phase!=="open"&&cfg.phase!=="closed"': "開催前・設定なし・旧いSQL（phase がない）のときは、何もしない",
+            "Date.parse(cfg.open_at)": "開催開始は、サーバーの設定（open_at）を使う（日付を、書き込まない）",
+            "Number.isFinite(openMs)": "open_at が読めないときは、何もしない",
+            "t>=openMs": "開催開始ちょうど以降のスタンプは、残す",
+            "Number.isFinite(t)": "時刻が読めないスタンプは、開催前のものとして、消す",
+            "setPending(keepPending)": "未送信のスタンプも、開催前のものは、消す（本番として、送り直さない）",
+            "render(keep)": "消したあとの画面を、描き直す",
+        }
+        for needle, why in needles.items():
+            if needle not in body:
+                problems.append(f"rally/app.js: dropPreOpenStamps に「{needle}」がありません（{why}）")
+        if re.search(r"20\d\d-\d\d-\d\d", body):
+            problems.append("rally/app.js: dropPreOpenStamps に、日付が書き込まれています（開催開始は、サーバーの設定 open_at を使う決まりです）")
+    load = re.search(r"async function loadConfig\(\)\{.*?\n\}\n", js, flags=re.S)
+    if not load or "dropPreOpenStamps()" not in load.group(0):
+        problems.append("rally/app.js: loadConfig（設定の読み込み。開いたとき・画面に戻ったとき）が、dropPreOpenStamps を呼んでいません")
+    init = re.search(r"async function init\(\)\{.*?\n\}\ninit\(\);", js, flags=re.S)
+    if not init:
+        problems.append("rally/app.js: init が見つかりません")
+    else:
+        body = init.group(0)
+        wait = body.find("await configReady;")
+        scan = body.find("await recordStamp(code)")
+        restore = body.find("await restoreCompletion()")
+        if wait < 0 or scan < 0 or restore < 0 or not (wait < scan and wait < restore):
+            problems.append("rally/app.js: init は、設定の読み込み（await configReady）のあとで、スタンプの記録・未送信分の再送をする決まりです（開催前のスタンプを消してから）")
+    if problems:
+        for pr in problems:
+            bad(pr)
+    else:
+        ok("開催前に取ったスタンプの削除：開催が始まったあとに開いた端末は、開催開始（サーバーの open_at）より前のスタンプ・未送信分を消す（デバッグモード・開催前・旧いSQL・設定が読めないときは何もしない）。読み取り・再送は、そのあとに行う")
+
+
 def check_places_map():
     """掲示板の地図の画像（Googleマップのリストのスクリーンショット）：SQL（公開するまで返さない・形の検査・権限）・参加者の画面（公開のときだけ・形の再検査）・管理画面（切り取り：横4：縦3）"""
     sql, rally_js, rally_html, rally_css = read("sql/schema.sql"), read("rally/app.js"), read("rally/index.html"), read("rally/style.css")
@@ -1631,6 +1675,9 @@ def main():
 
     print("36. 掲示板の地図の画像（Googleマップのリストのスクリーンショット）と、管理画面の切り取り")
     check_places_map()
+
+    print("37. 開催前に取ったスタンプを、端末が自分で消す（サーバーに記録がない端末も）")
+    check_pre_open_drop()
 
     print()
     print(f"結果：{len(failures)} 件の問題、{len(warnings)} 件の注意")
