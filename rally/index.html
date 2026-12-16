@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="https://use.typekit.net/（キットID）.css">
   -->
   <link rel="stylesheet" href="../brand.css?v=b6ff3721">
-  <link rel="stylesheet" href="style.css?v=eb99375d">
+  <link rel="stylesheet" href="style.css?v=596d6616">
   <link rel="stylesheet" href="../prize.css?v=d2a04383">
 </head>
 <body>
@@ -113,6 +113,22 @@
     <span class="survey-link-title">アンケートに回答する</span>
     <span class="survey-link-sub">条件を達成した方へ。オリジナルマステプレゼントの申し込みもこちらから</span>
   </a>
+
+  <!-- みんなの記録：いまのクリア者数（景品の条件の3個以上）と、コンプリート達成者数（6個そろった人）。集計から除外した参加者は、数えません。
+       開催前と、人数を読み込めないときは、出しません（rally/app.js の loadCounts） -->
+  <section id="countsCard" class="card counts-card" aria-labelledby="countsTitle" hidden>
+    <div class="card-head"><h2 id="countsTitle">みんなの記録</h2></div>
+    <dl class="counts">
+      <div class="counts-item">
+        <dt><span class="counts-name"><span class="ph">クリア者数</span></span><span class="counts-cond"><span class="ph">お魚<span id="countsRequired">3</span>匹</span><span class="ph">ゲット</span></span></dt>
+        <dd><span id="countCleared" class="counts-num num">0</span><span class="counts-unit">人</span></dd>
+      </div>
+      <div class="counts-item is-complete">
+        <dt><span class="counts-name"><span class="ph">コンプリート</span><span class="ph">達成者数</span></span><span class="counts-cond"><span class="ph">お魚<span id="countsTotal">6</span>匹</span><span class="ph">ぜんぶゲット</span></span></dt>
+        <dd><span id="countCompleted" class="counts-num num">0</span><span class="counts-unit">人</span></dd>
+      </div>
+    </dl>
+  </section>
 
   <!-- 川：スタンプを集めるたびに、お魚が増えていく（お魚の順番は、管理画面の「スタンプ設定」で決まります） -->
   <section class="card river-card">
@@ -287,7 +303,7 @@
 <script src="../js/debug-boards.js?v=83411ce9"></script>
 <script src="../js/fish-data.js?v=acd0a4fc"></script>
 <script src="../js/fish.js?v=aabe1ce9"></script>
-<script src="app.js?v=0f180226"></script>
+<script src="app.js?v=b891adf9"></script>
 <script src="../js/prize-info.js?v=af6ef26e"></script>
 <script src="../js/site-nav.js?v=cc0a8009"></script>
 </body>

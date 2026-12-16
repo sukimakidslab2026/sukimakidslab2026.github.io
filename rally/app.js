@@ -942,6 +942,7 @@ async function recordStamp(code){
   }
   const current=await saveLocalStamp(code);
   setPending(getPending().filter(c=>c!==code));
+  if(!again) loadCounts();   // 自分のスタンプで、人数が変わったかもしれない
   if(result.completed) showSurveyLink();
   await configReady; await early;
   applyScan(code,again,before,current,{sync:"saved",surveyReady:result.completed});
@@ -951,7 +952,7 @@ async function recordStamp(code){
 // 未送信のスタンプを再送する。戻り値：{completed: 条件達成を確認, dropped: 登録されていないQRなどとして取り除いた数, reset: リセットされていて、端末の記録を消した,
 //   gated: 開催の期間の外（開催前・終了）だったときの、サーバーの返事（そのスタンプは、もらえていないので、端末の記録から取り除く）}
 async function resendPending(){
-  let completed=false, dropped=0, gated=null;
+  let completed=false, dropped=0, gated=null, sent=0;
   for(const code of getPending()){
     const result=await recordServerScan(code,true);
     if(result.status==="reset"){ await applyServerReset(result.reset_count,false); return {completed:false,dropped,reset:true,gated};}
@@ -959,7 +960,9 @@ async function resendPending(){
     if(result.status==="not_open"||result.status==="closed"){ removeLocalStamp(code); dropped++; gated=result; continue; }
     if(result.status==="invalid_stamp"){ removeLocalStamp(code); dropped++; continue; }
     completed=completed||result.completed===true;
+    sent++;
   }
+  if(sent) loadCounts();
   return {completed,dropped,reset:false,gated};
 }
 // 再送したスタンプが、開催の期間の外で、もらえなかったとき：お知らせを出す
@@ -1035,6 +1038,31 @@ async function loadConfig(){
     if(!order) return;
     store.set(fishOrderKey,JSON.stringify(order));
     if(order.join()!==fishOrder.join()){ fishOrder=order; render(await getLocalStamps()); }
+  } catch(error){
+    console.error(error);
+  }
+}
+
+// ---- みんなの記録：いまのクリア者数（景品の条件を達成した人）と、コンプリート達成者数（お魚が全部そろった人）----
+// サーバーが数えて返す（rally_public_counts。人数だけ。集計から除外した参加者は、含まれない）。
+// 開催前（サーバーが null を返す）は、出さない。読み込めないとき（通信できない・SQLが未実行）も、出さない（一度出したあとの失敗では、前の人数のまま残す）。
+let countsToken=0, countsAt=0;
+function showCounts(data){
+  const valid=n=>Number.isInteger(n)&&n>=0;
+  if(!data||!valid(data.cleared)||!valid(data.completed)){ $("countsCard").hidden=true; return; }
+  for(const [id,n] of [["countCleared",data.cleared],["countCompleted",data.completed]]){
+    $(id).textContent=n.toLocaleString("ja-JP");
+    $(id).classList.toggle("is-long",n>=1000);
+  }
+  $("countsCard").hidden=false;
+}
+async function loadCounts(){
+  if(!isSupabaseConfigured()) return;
+  const token=++countsToken;
+  countsAt=Date.now();
+  try{
+    const data=await callRpc("rally_public_counts",{});
+    if(token===countsToken) showCounts(data);   // あとから始めた読み込みがあれば、そちらの結果を使う
   } catch(error){
     console.error(error);
   }
@@ -1120,8 +1148,8 @@ async function runDebug(no){
 }
 
 async function init(){
-  $("requiredCount").textContent=PRIZE_REQUIRED;
-  $("riverTotal").textContent=RIVER_TOTAL;
+  $("requiredCount").textContent=$("countsRequired").textContent=PRIZE_REQUIRED;
+  $("riverTotal").textContent=$("countsTotal").textContent=RIVER_TOTAL;
   const params=new URLSearchParams(location.search);
   // QRコードの作成ツールなどで、大文字や前後の空白が入っていても、同じスタンプとして扱う
   const code=(params.get("stamp")||"").trim().toLowerCase();
@@ -1139,6 +1167,7 @@ async function init(){
   const previewKind=previewKinds[params.get("preview")||""]||"";   // 管理画面からの、開催前・終了のお知らせの確認用の表示
   // 順番の読み込みは、画面の表示と並行して始め、最大2.5秒だけ待つ（スタンプの結果を出す前に、最新の順番にそろえるため）
   configReady=Promise.race([loadConfig(),new Promise(resolve=>setTimeout(resolve,2500))]);
+  loadCounts();   // みんなの記録（待たない：読み込めたら出る）
   // 管理者がスタンプをリセットしていないかの確認も、並行して始める（最大2.5秒だけ待つ。リセットされていたら、端末の記録を消す）
   const resetReady=Promise.race([syncReset(!!code,code),new Promise(resolve=>setTimeout(resolve,2500))]);
   const current=await getLocalStamps();
@@ -1182,4 +1211,5 @@ init();
 // 開いたままにしていたページを、また見たとき（アプリの切り替えなどから戻ったとき）も、1分以上たっていれば、お魚の順番とリセットの有無を読み込み直す
 document.addEventListener("visibilitychange",()=>{
   if(!document.hidden&&Date.now()-lastConfigAt>60000){ loadConfig(); syncReset(); }
+  if(!document.hidden&&Date.now()-countsAt>60000) loadCounts();
 });

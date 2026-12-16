@@ -153,5 +153,22 @@ dialog.crop-dialog .notice{margin:8px 0 0;font-size:14px}
 button[aria-pressed="true"]{box-shadow:0 0 0 3px var(--color-mustard)}
 .linkrow{display:flex;flex-wrap:wrap;gap:4px 8px;margin:8px 0}.linkrow a.linkbtn{margin:0}
 #scheduleTimes th{width:1%;font-weight:700}
+/* ログインと操作の履歴。スマートフォンでは、表をやめて、1件ずつ縦に積む（横にスクロールしなくても読めるように） */
+#historyStatus.error{color:var(--color-error)}
+.history-table td:nth-child(1),.history-table td:nth-child(4){white-space:nowrap}
+.history-table td:nth-child(2){min-width:150px;overflow-wrap:anywhere}
+.history-what{list-style:none;margin:0;padding:0;display:grid;gap:8px;min-width:240px}
+.history-what small{display:block;margin-top:2px;font-size:12px;line-height:1.5;color:var(--color-text-muted);overflow-wrap:anywhere}
+@media(max-width:700px){
+ table.history-table{min-width:0;display:block}
+ .history-table thead{display:none}
+ .history-table tbody,.history-table tr,.history-table td{display:block}
+ .history-table tr{padding:12px 0;border-bottom:2px solid var(--color-line)}
+ .history-table td{padding:0;border:0}
+ .history-table td:nth-child(1){font-size:12px;color:var(--color-text-muted)}
+ .history-table td:nth-child(2){min-width:0;margin:2px 0 6px;font-weight:700}
+ .history-table td:nth-child(4){margin-top:6px;font-size:12px;color:var(--color-text-muted)}
+ .history-what{min-width:0}
+}
 @media(max-width:800px){.fish-editor{grid-template-columns:minmax(0,1fr)}.map-edit{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:720px){.crop-keys{display:none}.crop-layout{grid-template-columns:minmax(0,1fr)}dialog.crop-dialog{width:calc(100vw - 16px);padding:12px 12px}dialog.crop-dialog .dialog-actions{margin:12px -12px -12px;padding:10px 12px 12px;bottom:-12px}dialog.crop-dialog .dialog-actions #cropOk{flex:1 1 100%}dialog.crop-dialog .dialog-actions #cropFit,dialog.crop-dialog .dialog-actions #cropCancel{flex:1 1 0}}

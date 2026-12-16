@@ -3,7 +3,7 @@
 <title>QRスタンプラリー 管理画面</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@700&display=swap">
-<link rel="stylesheet" href="../brand.css?v=b6ff3721"><link rel="stylesheet" href="style.css?v=0eaf6a35">
+<link rel="stylesheet" href="../brand.css?v=b6ff3721"><link rel="stylesheet" href="style.css?v=1531d23a">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
 <script src="../js/config.js?v=aae7ba99"></script>
 <script src="../js/fish-data.js?v=acd0a4fc"></script><script src="../js/fish.js?v=aabe1ce9"></script>
@@ -25,6 +25,7 @@
 <a class="menu-card" href="#publish"><strong>公開の設定</strong><span>掲示板の地図を公開するか・Googleマイマップのリンク・開催開始日・開催終了日。サイトを公開していても、ここで「公開する」にするまで、地図は出ません</span></a>
 <a class="menu-card" href="#placesmap"><strong>掲示板の地図の画像</strong><span>Googleマップのリストのスクリーンショットを、決まった枠（横4：縦3）に合わせて切り取って登録し、タップするとリストが開くようにします。公開するのは「公開の設定」で切り替えます</span></a>
 <a class="menu-card" href="#schedule"><strong>開催の状態</strong><span>開催前・開催中・終了の切り替え（30分だけの手動の切り替え）・「開催まで待ってね」「開催終了しました」の画面の確認・記録の自動削除（開催開始の1秒前）と、CSVでの保存</span></a>
+<a class="menu-card" href="#history"><strong>ログインと操作の履歴</strong><span>だれが（メールアドレス）、いつ、この管理画面を開いたか・設定を変えたか・データを消したり書き出したりしたか</span></a>
 <a class="menu-card" href="../reset/"><strong>この端末の履歴を消す</strong><span>この端末のブラウザに保存された、サイトの履歴（参加者ID・スタンプ・「次回からは表示しない」の設定・管理者のログイン情報など）を、すべて消して、はじめて開いたときの状態に戻す（動作確認用）</span></a>
 </div>
 <p><button id="logoutBtnMenu" class="secondary">ログアウト</button></p>
@@ -363,6 +364,32 @@
 </div>
 </section>
 
+<!-- ログインと操作の履歴：だれが（メールアドレス）、いつ、何をしたか（admin_audit_log）。読むのは admin_audit_list。記録するのは、admin_log_event（ログイン・訪問・書き出しなど）と、データベースのトリガー（変更・削除） -->
+<section id="historyView" hidden>
+<p class="crumbs"><a href="#">← メニューに戻る</a></p>
+<h2>ログインと操作の履歴</h2>
+<p class="note">だれが（メールアドレス）、いつ、何をしたかの記録です。新しいものが上に出ます。時刻は日本時間です。</p>
+<div class="filters">
+<label>種類<select id="historyKind"><option value="">すべて</option><option value="access">ログイン・訪問</option><option value="change">変更・削除</option><option value="data">書き出し・個人情報の表示</option></select></label>
+<label>メールアドレス<select id="historyEmail"><option value="">すべての人</option></select></label>
+<button type="button" id="historyRefresh">更新</button>
+</div>
+<p id="historyStatus" class="note" role="status"></p>
+<div class="table-wrap"><table class="history-table"><thead><tr><th scope="col">日時</th><th scope="col">だれが</th><th scope="col">したこと</th><th scope="col">端末</th></tr></thead><tbody id="historyBody"></tbody></table></div>
+<p><button type="button" id="historyMore" class="secondary" hidden>もっと見る</button></p>
+<details class="box"><summary>この履歴について</summary>
+<ul class="note">
+<li>記録されるのは、Supabaseで <code>sql/update_2026-12-16.sql</code> を実行したときからです。それより前は、ログインとログアウトだけ、Supabaseに記録が残っていれば出ます。</li>
+<li>「/admin/ を開いた」は、ログインしたままの端末で、この管理画面を開いたときの記録です。1分以内の開き直しは、1回にまとめます。</li>
+<li>パスワードを間違えたログインと、ログインしていない人が /admin/ を開いたことは、記録されません。</li>
+<li>「管理画面の外（Supabase）」は、SupabaseのSQL EditorやTable Editorで、直接データを変えた記録です。だれが操作したかまでは分かりません。</li>
+<li>1つのアカウントを何人かで使っていると、全員が同じメールアドレスで出ます。人ごとに分けたいときは、Supabaseで、人ごとにアカウントを作ってください。</li>
+<li>景品の発送先の中身（氏名・住所など）は、この履歴には入りません。履歴は管理者だけが見られて、管理画面からは消せません。</li>
+</ul>
+</details>
+<p><button id="logoutBtnHistory" class="secondary">ログアウト</button></p>
+</section>
+
 <!-- 開催開始日を、記録の自動削除が、いますぐ動く日付にするときの確認（記録が保存されたうえで、すべて削除される） -->
 <dialog id="purgeDialog" aria-labelledby="purgeTitle">
 <form method="dialog">
@@ -390,4 +417,4 @@
 <div id="surveyDeleteBody" class="note"></div>
 <div class="dialog-actions"><button type="submit" value="ok" class="danger">削除する</button><button type="submit" value="cancel" class="secondary" autofocus>やめる</button></div>
 </form>
-</dialog></main><script src="crop.js?v=436c1612"></script><script src="app.js?v=d6cdd13e"></script></body></html>
+</dialog></main><script src="crop.js?v=436c1612"></script><script src="app.js?v=92fcdd0e"></script></body></html>

@@ -1167,6 +1167,129 @@ def check_pre_open_drop():
         ok("開催前に取ったスタンプの削除：開催が始まったあとに開いた端末は、開催開始（サーバーの open_at）より前のスタンプ・未送信分を消す（デバッグモード・開催前・旧いSQL・設定が読めないときは何もしない）。読み取り・再送は、そのあとに行う")
 
 
+def check_admin_history():
+    """管理画面の「ログインと操作の履歴」：SQL（更新用のSQLと同じ内容・トリガー・管理者だけ・個人情報を入れない・記録に失敗しても操作を止めない）と、管理画面（メニュー・記録する場所・表示）"""
+    sql, upd = read("sql/schema.sql"), read("sql/update_2026-12-16.sql")
+    admin_js, admin_html = read("admin/app.js"), read("admin/index.html")
+    problems = []
+
+    start, end = "-- >>> 2026-12-16 の追加分（ここから", "-- <<< 2026-12-16 の追加分（ここまで）"
+
+    def block(text):
+        a, b = text.find(start), text.find(end)
+        return text[a:b + len(end)] if 0 <= a < b else ""
+
+    body = block(sql)
+    if not body or body != block(upd):
+        problems.append("sql/schema.sql と sql/update_2026-12-16.sql の「2026-12-16 の追加分」が、同じ内容ではありません（片方だけ直していませんか）")
+    for needle in ("\nbegin;\nset local lock_timeout = '5s';", "\ncommit;\n", "notify pgrst, 'reload schema';"):
+        if needle not in upd:
+            problems.append(f"sql/update_2026-12-16.sql に「{needle.strip()}」がありません（開催中に実行するので、1つのまとまりで・長く待たずに実行する決まりです）")
+
+    triggers = [
+        "admin_audit_settings after update on public.rally_settings",
+        "admin_audit_places_map after update on public.rally_places_map",
+        "admin_audit_resets after insert or update on public.participant_resets",
+        "admin_audit_exclude after insert on public.excluded_participants",
+        "admin_audit_unexclude after delete on public.excluded_participants",
+        "admin_audit_admins after insert or delete on public.admin_users",
+    ] + [f"admin_audit_delete after delete on public.{t}" for t in ("stamp_claims", "scan_events", "survey_responses", "prize_shipping", "rally_archive")]
+    for t in triggers:
+        if f"create or replace trigger {t}" not in body:
+            problems.append(f"sql/schema.sql: 履歴のトリガー「{t}」がありません")
+    for name in ("settings", "places_map", "reset", "exclude", "unexclude", "delete", "admin_user"):
+        m = re.search(rf"create or replace function private\.admin_audit_on_{name}\(\).*?\n\$\$;", body, flags=re.S)
+        if not m or "exception when others then" not in m.group(0):
+            problems.append(f"sql/schema.sql: private.admin_audit_on_{name} は、記録に失敗しても、操作そのものを止めない（exception when others）決まりです")
+
+    for needle in ("alter table public.admin_audit_log enable row level security;", "revoke all on public.admin_audit_log from public, anon, authenticated;"):
+        if needle not in body:
+            problems.append(f"sql/schema.sql: 履歴の表（admin_audit_log）に「{needle}」がありません")
+    if re.search(r"grant\s+[^;]*admin_audit_log", sql):
+        problems.append("sql/schema.sql: 履歴の表（admin_audit_log）に、grant があります（読むのは、管理者を確かめる admin_audit_list だけにする決まりです）")
+    for fn, sig in (("admin_log_event", "admin_log_event(text)"), ("admin_audit_list", "admin_audit_list(bigint, integer, text, text)")):
+        if "if not public.is_admin() then" not in sql_func(sql, fn):
+            problems.append(f"sql/schema.sql: {fn} に、管理者の確認（is_admin）がありません")
+        if f"revoke all on function public.{sig} from public, anon;" not in body or f"grant execute on function public.{sig} to authenticated;" not in body:
+            problems.append(f"sql/schema.sql: {sig} の権限（匿名は実行不可・ログイン済みだけ）の指定がありません")
+    for column in ("recipient_name", "postal_code", "address", "phone"):
+        if column in body:
+            problems.append(f"sql/schema.sql: 履歴の記録に、発送先の項目（{column}）が出てきます（履歴には、参加者の個人情報を入れない決まりです）")
+
+    # --- 記録する出来事の名前：管理画面が送る名前・SQLが受け付ける名前・画面に出す言葉が、そろっている ---
+    sent = set(re.findall(r'logEvent\("(\w+)"\)', admin_js)) | set(re.findall(r'enter\("(\w+)"\)', admin_js)) | set(re.findall(r'logWait\("(\w+)"\)', admin_js))
+    accepted = set()
+    for group in re.findall(r"when p_event in \(([^)]*)\)", sql_func(sql, "admin_log_event")):
+        accepted |= set(re.findall(r"'(\w+)'", group))
+    words = re.search(r"const HISTORY_EVENTS=\{(.*?)\};", admin_js)
+    shown = set(re.findall(r'(\w+):"', words.group(1))) if words else set()
+    expected = {"login", "visit", "logout", "view_shipping", "csv_shipping", "csv_survey", "backup", "archive_download"}
+    for label, got in (("管理画面が記録する出来事（admin/app.js）", sent), ("SQLが受け付ける出来事（admin_log_event）", accepted), ("画面に出す言葉（HISTORY_EVENTS）", shown)):
+        if got != expected:
+            problems.append(f"{label}が、そろっていません。足りない：{sorted(expected - got)}／余分：{sorted(got - expected)}")
+
+    for needle in ('href="#history"', 'id="historyView"', 'id="historyKind"', 'id="historyEmail"', 'id="historyRefresh"', 'id="historyStatus"', 'id="historyBody"', 'id="historyMore"', 'id="logoutBtnHistory"', "sql/update_2026-12-16.sql"):
+        if needle not in admin_html:
+            problems.append(f"admin/index.html に「{needle}」がありません")
+    for needle in ('history:"historyView"', 'h==="history"', '"logoutBtnHistory"', '"admin_audit_list"', 'if(row.email)return esc(row.email);', 'const historySub=text=>`<small>${esc(text)}</small>`;', 'esc(row.device||"—")', "sql/update_2026-12-16.sql"):
+        if needle not in admin_js:
+            problems.append(f"admin/app.js に「{needle}」がありません")
+
+    if problems:
+        for pr in problems[:10]:
+            bad(pr)
+    else:
+        ok("ログインと操作の履歴：SQL（schema.sql と更新用のSQLが同じ・トリガー11個・読み書きは管理者だけ・発送先の中身は入れない・記録に失敗しても操作は止めない）と、管理画面（メニュー・ログインと訪問と書き出しの記録・表示）が、そろっています")
+
+
+def check_public_counts():
+    """スタンプラリー画面の「みんなの記録」（いまのクリア者数・コンプリート達成者数）：SQL（人数だけ・除外した人は数えない・開催前は出さない）と画面"""
+    sql, rally_js, rally_html = read("sql/schema.sql"), read("rally/app.js"), read("rally/index.html")
+    problems = []
+    fn = sql_func(sql, "rally_public_counts")
+    if not fn:
+        problems.append("sql/schema.sql: 関数 rally_public_counts がありません")
+    else:
+        needles = {
+            "public.rally_time_phase() = 'before' then null::jsonb": "開催前は、人数を返さない",
+            "'cleared', count(*) filter (where t.n >= public.rally_required_stamps())": "クリアは、景品の条件の個数（rally_required_stamps）以上の人",
+            "'completed', count(*) filter (where t.n >= cardinality(public.rally_fish_keys()))": "コンプリートは、お魚の種類の数（rally_fish_keys）以上の人",
+            "count(distinct c.stamp_code)": "同じスタンプは、1個と数える",
+            "from public.excluded_participants x where x.participant_id = c.participant_id": "集計から除外した参加者は、数えない",
+        }
+        for needle, why in needles.items():
+            if needle not in fn:
+                problems.append(f"sql/schema.sql: rally_public_counts に「{needle}」がありません（{why}）")
+        if fn.count("jsonb_build_object(") != 1 or len(re.findall(r"'(\w+)', count\(", fn)) != 2:
+            problems.append("sql/schema.sql: rally_public_counts が返すのは、2つの人数（cleared・completed）だけにする決まりです（誰でも読める関数です）")
+    for needle in ("revoke all on function public.rally_public_counts() from public;", "grant execute on function public.rally_public_counts() to anon, authenticated;"):
+        if needle not in sql:
+            problems.append(f"sql/schema.sql に「{needle}」がありません")
+
+    if not re.search(r'<section id="countsCard"[^>]*\shidden>', rally_html):
+        problems.append("rally/index.html: みんなの記録（countsCard）は、人数を読み込めるまで出さない（hidden で置く）決まりです")
+    for needle in ('id="countCleared"', 'id="countCompleted"', 'id="countsRequired"', 'id="countsTotal"', "みんなの記録", "クリア者数", "達成者数"):
+        if needle not in rally_html:
+            problems.append(f"rally/index.html に「{needle}」がありません")
+    needles = {
+        'callRpc("rally_public_counts",{})': "人数は、サーバーが数えたものを読む",
+        '$("countsCard").hidden=true; return;': "開催前（null）・形が違う返事のときは、出さない",
+        "loadCounts();   // みんなの記録": "ページを開いたときに、読み込む",
+        "if(!again) loadCounts();": "新しいスタンプをもらったら、読み込み直す",
+        "if(sent) loadCounts();": "送れなかったスタンプを、あとから送れたときも、読み込み直す",
+        "Date.now()-countsAt>60000) loadCounts();": "1分以上たって、画面に戻ってきたら、読み込み直す",
+    }
+    for needle, why in needles.items():
+        if needle not in rally_js:
+            problems.append(f"rally/app.js に「{needle}」がありません（{why}）")
+
+    if problems:
+        for pr in problems[:10]:
+            bad(pr)
+    else:
+        ok("みんなの記録：SQL（人数だけ・除外した参加者は数えない・開催前は出さない）と、スタンプラリー画面（読み込めたら出す・スタンプをもらったら数え直す）が、そろっています")
+
+
 def check_places_map():
     """掲示板の地図の画像（Googleマップのリストのスクリーンショット）：SQL（公開するまで返さない・形の検査・権限）・参加者の画面（公開のときだけ・形の再検査）・管理画面（切り取り：横4：縦3）"""
     sql, rally_js, rally_html, rally_css = read("sql/schema.sql"), read("rally/app.js"), read("rally/index.html"), read("rally/style.css")
@@ -1678,6 +1801,12 @@ def main():
 
     print("37. 開催前に取ったスタンプを、端末が自分で消す（サーバーに記録がない端末も）")
     check_pre_open_drop()
+
+    print("38. 管理画面の「ログインと操作の履歴」")
+    check_admin_history()
+
+    print("39. スタンプラリー画面の「みんなの記録」（クリア者数・コンプリート達成者数）")
+    check_public_counts()
 
     print()
     print(f"結果：{len(failures)} 件の問題、{len(warnings)} 件の注意")

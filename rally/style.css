@@ -156,6 +156,17 @@
 .survey-link-title{display:block;font-weight:700;font-size:17px}
 .survey-link-sub{display:block;font-size:13px;color:var(--color-on-primary-muted);margin-top:2px}
 
+/* みんなの記録：いまのクリア者数・コンプリート達成者数。2つを横に並べる（コンプリートは、達成の色の淡いマスタード） */
+.counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}
+.counts-item{display:flex;flex-direction:column;justify-content:space-between;gap:10px;min-width:0;padding:12px 8px;border:2px solid var(--color-line);border-radius:var(--radius-control);background:var(--color-white);text-align:center}
+.counts-item.is-complete{border-color:var(--color-mustard);background:var(--tint-mustard-20)}
+.counts-name{display:block;font-size:13px;font-weight:700;line-height:1.5}
+.counts-cond{display:block;margin-top:2px;font-size:11px;line-height:1.5;color:var(--color-text-muted)}
+.counts dd{display:flex;justify-content:center;align-items:baseline;gap:4px;margin:0;line-height:1}
+.counts-num{font-size:clamp(34px,11vw,44px);min-width:0}
+.counts-num.is-long{font-size:clamp(24px,7.6vw,36px)}   /* 4けた以上（1,000人〜）：いちばん狭い画面でも、枠に収まる大きさにする */
+.counts-unit{font-size:15px;font-weight:700}
+
 /* 掲示板のある場所（地図の案内） */
 .place-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-3)}
 .place-list:empty{display:none}
