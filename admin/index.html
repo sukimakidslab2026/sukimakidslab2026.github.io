@@ -49,7 +49,7 @@
 <div class="card"><span>クリア人数</span><strong id="cCompleters">-</strong><small id="cCompleteRate"></small></div>
 <div class="card"><span>総スキャン数</span><strong id="cScans">-</strong><small id="cRescans"></small></div>
 <div class="card"><span>アンケート回答</span><strong id="cSurveys">-</strong><small id="cSurveyRate"></small></div>
-<div class="card"><span>景品希望</span><strong id="cPrize">-</strong></div>
+<div class="card"><span>景品希望</span><strong id="cPrize">-</strong><small id="cPrizeSets"></small></div>
 <div class="card"><span>平均（楽しかった度）</span><strong id="cAvg">-</strong><small>5点満点</small></div>
 <div class="card"><span>除外した参加者</span><strong id="cExcluded">-</strong></div>
 </div>
@@ -113,7 +113,7 @@
 <label>期間（から）<input type="date" id="surveyFrom"></label>
 <label>期間（まで）<input type="date" id="surveyTo"></label>
 </div>
-<div class="table-wrap"><table><thead><tr><th class="sel"><label class="selcell"><input type="checkbox" id="surveyAll" aria-label="表示中の回答を、すべて選択"></label></th><th>回答日時</th><th>参加者ID</th><th>楽しかった度</th><th>普段行かない場所</th><th>普段掲示板を見る</th><th>他の掲示物も見た</th><th>きっかけ（ワークショップ不参加の方）</th><th>ご意見・ご感想</th><th>ワークショップ</th><th>景品</th><th>発送先</th></tr></thead><tbody id="surveyBody"></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th class="sel"><label class="selcell"><input type="checkbox" id="surveyAll" aria-label="表示中の回答を、すべて選択"></label></th><th>回答日時</th><th>参加者ID</th><th>楽しかった度</th><th>普段行かない場所</th><th>普段掲示板を見る</th><th>他の掲示物も見た</th><th>きっかけ（ワークショップ不参加の方）</th><th>ご意見・ご感想</th><th>ワークショップ</th><th>人数</th><th>景品</th><th>発送先</th></tr></thead><tbody id="surveyBody"></tbody></table></div>
 <div id="surveyBulk" class="bulkbar" role="region" aria-label="選択した回答のまとめての操作" hidden>
 <span>選択中：<strong id="surveySelected">0</strong>件</span>
 <button id="bulkDeleteSurvey" class="mini danger">選択した回答を削除…</button>
@@ -122,7 +122,8 @@
 
 <details class="box" id="shippingBox"><summary>景品発送先（個人情報）— 開くと表示されます</summary>
 <p class="note">氏名・住所・電話番号・メールアドレスを含みます。周囲に画面が見えない状況で開いてください。</p>
-<div class="table-wrap"><table><thead><tr><th>回答日時</th><th>参加者ID</th><th>氏名</th><th>郵便番号</th><th>住所</th><th>電話番号</th><th>メールアドレス</th><th>同意した規約の版</th></tr></thead><tbody id="shippingBody"></tbody></table></div>
+<p class="note">「セット数」は、その発送先に送る景品の数です。1台のスマホで何人かで参加して人数分を希望した方は、2セット以上になります（人数の質問を足す前の申し込みは、1セットと出ます）。</p>
+<div class="table-wrap"><table><thead><tr><th>回答日時</th><th>参加者ID</th><th>セット数</th><th>氏名</th><th>郵便番号</th><th>住所</th><th>電話番号</th><th>メールアドレス</th><th>同意した規約の版</th></tr></thead><tbody id="shippingBody"></tbody></table></div>
 </details>
 </section>
 
@@ -417,4 +418,4 @@
 <div id="surveyDeleteBody" class="note"></div>
 <div class="dialog-actions"><button type="submit" value="ok" class="danger">削除する</button><button type="submit" value="cancel" class="secondary" autofocus>やめる</button></div>
 </form>
-</dialog></main><script src="crop.js?v=436c1612"></script><script src="app.js?v=92fcdd0e"></script></body></html>
+</dialog></main><script src="crop.js?v=436c1612"></script><script src="app.js?v=744346f3"></script></body></html>

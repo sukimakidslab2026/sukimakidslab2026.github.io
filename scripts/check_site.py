@@ -431,7 +431,7 @@ def check_policy():
         problems.append("survey/privacy.html: 第8項に、「参加者ID」と「氏名」をお知らせいただく、という文がありません")
     # 規約の第2項：収集する情報が、アンケートの実際の質問と合っているか
     sec2 = re.search(r"<h2>2\. .*?(?=<h2>3\. )", policy, flags=re.S)
-    for word in ("楽しかった", "普段行かない場所", "掲示板を見る", "以外の掲示物", "きっかけ", "ご意見・ご感想"):
+    for word in ("楽しかった", "普段行かない場所", "掲示板を見る", "以外の掲示物", "きっかけ", "ご意見・ご感想", "参加した人数", "セット数"):
         if not sec2 or word not in sec2.group(0):
             problems.append(f"survey/privacy.html: 第2項（収集する情報）に、アンケートの質問「{word}」が書かれていません")
     # フッター：お問い合わせ・運営のロゴ・小文字のコピーライト。5ページで同じ内容
@@ -1290,6 +1290,72 @@ def check_public_counts():
         ok("みんなの記録：SQL（人数だけ・除外した参加者は数えない・開催前は出さない）と、スタンプラリー画面（読み込めたら出す・スタンプをもらったら数え直す）が、そろっています")
 
 
+def check_party_size():
+    """アンケートの「このスマホ1台で何人で」と「人数分の景品を希望する」：画面 → SQL → 管理画面のセット数・CSV・スプレッドシート"""
+    html, js = read("survey/index.html"), read("survey/app.js")
+    sql, upd = read("sql/schema.sql"), read("sql/update_2026-12-17.sql")
+    admin_html, admin_js = read("admin/index.html"), read("admin/app.js")
+    problems = []
+
+    # --- SQL：更新用のSQLと schema.sql で、同じ内容 ---
+    for fn in ("survey_party_max", "submit_survey_group", "sheets_export"):
+        if not sql_func(sql, fn) or sql_func(sql, fn) != sql_func(upd, fn):
+            problems.append(f"sql/schema.sql と sql/update_2026-12-17.sql で、関数 {fn} が同じ内容ではありません（片方だけ直していませんか）")
+    for view, tail in (("ja_surveys", "order by r.submitted_at desc, r.id desc;"), ("ja_shipping", "order by s.created_at desc, s.participant_id;")):
+        pat = rf"create (?:or replace )?view public\.{view} with .*?{re.escape(tail)}"
+        a, b = re.search(pat, sql, flags=re.S), re.search(pat, upd, flags=re.S)
+        if not a or not b or a.group(0).replace("create view", "create or replace view", 1) != b.group(0) or "景品のセット数" not in a.group(0):
+            problems.append(f"sql/schema.sql と sql/update_2026-12-17.sql で、ビュー {view} が同じ内容ではないか、「景品のセット数」がありません")
+    for needle in ("add column if not exists party_size smallint;", "add column if not exists prize_sets smallint;", "add constraint survey_party_check"):
+        for rel, text in (("sql/schema.sql", sql), ("sql/update_2026-12-17.sql", upd)):
+            if needle not in text:
+                problems.append(f"{rel} に「{needle}」がありません")
+    for needle in ("\nbegin;\nset local lock_timeout = '5s';", "\ncommit;\n", "notify pgrst, 'reload schema';"):
+        if needle not in upd:
+            problems.append(f"sql/update_2026-12-17.sql に「{needle.strip()}」がありません（開催中に実行するので、1つのまとまりで・長く待たずに実行する決まりです）")
+    group = sql_func(sql, "submit_survey_group")
+    order = [group.find(x) for x in ("return 'invalid_party_size';", "public.submit_survey(", "if v_result = 'ok' then", "update public.survey_responses")]
+    if -1 in order or order != sorted(order):
+        problems.append("sql/schema.sql: submit_survey_group は、人数を確かめる → submit_survey に任せる → 保存できたときだけ人数とセット数を書き足す、の順にする決まりです")
+
+    # --- 上限：画面の選択肢・SQLの関数・列の制約で、同じ数 ---
+    block = re.search(r'<fieldset id="partyBlock"([^>]*)>(.*?)</fieldset>', html, flags=re.S)
+    options = [int(v) for v in re.findall(r'<option value="(\d+)"', block.group(2))] if block else []
+    limit = re.search(r"select (\d+)", sql_func(sql, "survey_party_max"))
+    check_max = re.search(r"party_size between 1 and (\d+)", sql)
+    if not limit or not check_max or options != list(range(1, int(limit.group(1)) + 1)) or check_max.group(1) != limit.group(1):
+        problems.append(f"人数の上限が、そろっていません（画面の選択肢 {options}・survey_party_max {limit.group(1) if limit else 'なし'}・survey_party_check {check_max.group(1) if check_max else 'なし'}）")
+
+    # --- 画面：サーバーが対応するまでは出さない ---
+    if not block or " hidden" not in block.group(1) or " disabled" not in block.group(1) or 'id="partySize" required' not in block.group(2):
+        problems.append('survey/index.html: 人数の質問（#partyBlock）は、最初は hidden disabled、中の選択欄は required にする決まりです（SQLを実行する前に出ないように）')
+    if not re.search(r'<div id="partyPrize"[^>]*\shidden>', html) or 'id="prizeForParty" type="checkbox">' not in html:
+        problems.append("survey/index.html: 「人数分の景品を希望する」（#partyPrize）は、最初は hidden、チェックなしで置く決まりです")
+    needles = {
+        'db.rpc("survey_party_max")': "人数を聞けるかは、サーバーに確かめる",
+        'db.rpc("submit_survey_group"': "人数を聞いたときは、人数つきで送る",
+        'db.rpc("submit_survey",{...answers,...added})': "人数を聞かなかったときは、これまでどおり送る",
+        "partyBlock.hidden=partyBlock.disabled=": "出さない間は、必須のチェックの対象から外す",
+        "people>=2 && prizeRequested.checked": "人数分の景品は、2人以上で、景品を希望したときだけ出す",
+    }
+    for needle, why in needles.items():
+        if needle not in js:
+            problems.append(f"survey/app.js に「{needle}」がありません（{why}）")
+
+    # --- 管理画面：何セット送るかが、表・CSV・バックアップに出る ---
+    if "<th>セット数</th>" not in admin_html or "<th>人数</th>" not in admin_html or 'id="cPrizeSets"' not in admin_html:
+        problems.append("admin/index.html: 発送先の表の「セット数」・回答の表の「人数」・景品希望のカードのセット数（cPrizeSets）が、そろっていません")
+    for needle in ('"参加者ID","景品のセット数","氏名"', '"1台のスマホで参加した人数","景品希望","景品のセット数"', '"party_size","prize_sets"', "const prizeSetsOf="):
+        if needle not in admin_js:
+            problems.append(f"admin/app.js に「{needle}」がありません（発送CSV・アンケートCSV・バックアップのセット数）")
+
+    if problems:
+        for pr in problems[:10]:
+            bad(pr)
+    else:
+        ok(f"アンケートの人数：画面（1〜{len(options)}人・SQLを実行するまでは出さない・人数分の景品は2人以上のときだけ）→ SQL（schema.sql と更新用のSQLが同じ）→ 管理画面のセット数・CSV・バックアップが、そろっています")
+
+
 def check_places_map():
     """掲示板の地図の画像（Googleマップのリストのスクリーンショット）：SQL（公開するまで返さない・形の検査・権限）・参加者の画面（公開のときだけ・形の再検査）・管理画面（切り取り：横4：縦3）"""
     sql, rally_js, rally_html, rally_css = read("sql/schema.sql"), read("rally/app.js"), read("rally/index.html"), read("rally/style.css")
@@ -1807,6 +1873,9 @@ def main():
 
     print("39. スタンプラリー画面の「みんなの記録」（クリア者数・コンプリート達成者数）")
     check_public_counts()
+
+    print("40. アンケートの「このスマホ1台で何人で」と「人数分の景品を希望する」")
+    check_party_size()
 
     print()
     print(f"結果：{len(failures)} 件の問題、{len(warnings)} 件の注意")

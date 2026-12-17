@@ -53,7 +53,8 @@ const RESULT_MESSAGES={
 	invalid_phone:"電話番号を10〜11桁の数字で入力してください。",
 	invalid_email:"メールアドレスを半角の英数字で正しい形式（例：example@mail.com）で入力してください。",
 	invalid_consent:"プライバシー規約への同意が必要です。",
-	invalid_workshop:"ワークショップへの参加について選択してください。"
+	invalid_workshop:"ワークショップへの参加について選択してください。",
+	invalid_party_size:"このスマホ1台で何人でスタンプラリーをしたかを選択してください。"
 };
 
 // 管理画面で保存されたログイン情報（Supabase Auth）があり、is_admin が true のときだけ true。
@@ -124,6 +125,49 @@ const yesNo=name=>{ const value=surveyForm.elements[name].value; return value===
 // SQL（新しい質問への対応）を、まだ実行していない間は、新しい引数を受け付ける関数が、サーバーにない（PGRST202）。そのときは、これまでの質問の答えだけを送る
 const isMissingFunction=error=>!!error&&(error.code==="PGRST202"||/Could not find the function|schema cache/i.test(String(error.message||"")));
 
+// 「このスマホ1台で何人でスタンプラリーをしましたか？」と「参加した◯人分の景品を希望する」。
+// 人数を保存できるサーバー（sql/update_2026-12-17.sql を実行したあと）のときだけ聞く。それまでは出さずに、これまでどおり送る（聞いておいて保存できない、ということがないように）。
+const partyBlock=document.getElementById("partyBlock");
+const partySize=document.getElementById("partySize");
+const partyPrize=document.getElementById("partyPrize");
+const partyPrizeText=document.getElementById("partyPrizeText");
+const prizeForParty=document.getElementById("prizeForParty");
+let party=partyBlock ? "unknown" : "no"; // yes＝聞く／no＝聞かない（サーバーが未対応・前の版のHTMLが残っている）／unknown＝まだ分からない（通信できなかったなど）
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+function phrase(text){
+	const span=document.createElement("span");
+	span.className="ph";
+	span.textContent=text;
+	return span;
+}
+function syncParty(){
+	if(!partyBlock) return;
+	partyBlock.hidden=partyBlock.disabled=party!=="yes"; // disabledの間は必須チェックの対象外になります。
+	const people=party==="yes" ? Number(partySize.value) : 0;
+	partyPrize.hidden=!(people>=2 && prizeRequested.checked);
+	if(people>=2) partyPrizeText.replaceChildren(phrase("参加した"),phrase(`${people}人分（${people}セット）の`),phrase("景品を希望する"));
+}
+async function checkParty(){
+	if(party!=="unknown") return party;
+	try{
+		const result=await db.rpc("survey_party_max");
+		if(!result.error) party=result.data>=2 ? "yes" : "no";
+		else if(isMissingFunction(result.error)) party="no";
+		else console.error(result.error);
+	}catch(error){ console.error(error); }
+	syncParty();
+	return party;
+}
+// 送る景品のセット数。2セット以上になるのは、2人以上を選んで「人数分の景品を希望する」にチェックしたときだけ
+function prizeSets(){
+	return party==="yes" && !partyPrize.hidden && prizeForParty.checked ? Number(partySize.value) : 1;
+}
+if(partyBlock){
+	partySize.addEventListener("change",syncParty);
+	prizeRequested.addEventListener("change",syncParty);
+	syncParty();
+}
+
 // プライバシー規約：privacy.html の本文をモーダルで表示します（入力中の内容はそのまま残ります）。
 async function loadPrivacy(){
 	try{
@@ -168,6 +212,7 @@ async function start(){
 		const banner=document.getElementById("previewBanner");
 		banner.innerHTML="<strong>デバッグ中（チーム用）：</strong>この画面は動作確認用です。<strong>送信しても記録は保存されません。</strong>デバッグを終わるときはスタンプラリーの画面の「デバッグを終わる」を押してください。";
 		banner.hidden=false;
+		if(partyBlock){ party="yes"; syncParty(); }
 		surveyForm.hidden=false;
 		loadPrivacy();
 		return;
@@ -177,6 +222,7 @@ async function start(){
 		participantId.value=participant||"（プレビュー）";
 		lead.textContent="アンケートの確認画面です。";
 		document.getElementById("previewBanner").hidden=false;
+		if(partyBlock){ party="yes"; syncParty(); } // プレビューでは、SQLを実行する前でも、見た目を確かめられる
 		surveyForm.hidden=false;
 		loadPrivacy();
 		return;
@@ -184,12 +230,14 @@ async function start(){
 	const previewHint=wantsPreview?" 管理者プレビューを使うには先に管理画面（admin/）でログインしてください。":"";
 	if(!participant) return block(RESULT_MESSAGES.invalid_participant+previewHint);
 	if(safeGet(submittedKey)===participant && await surveyStillSubmitted()) return block(RESULT_MESSAGES.already_submitted);
+	const partyReady=checkParty(); // 達成の確認と並行して、人数を聞けるかを確かめる
 	const completion=await db.rpc("is_completed",{p_participant_id:participant});
 	if(completion.error){
 		console.error(completion.error);
 		return block("コンプリート状況を確認できませんでした。通信環境をご確認のうえ再読み込みしてください。");
 	}
 	if(!completion.data) return block(RESULT_MESSAGES.not_completed+"スタンプラリーのページで取得状況をご確認ください。"+previewHint);
+	await Promise.race([partyReady,wait(2500)]); // 人数の質問が、あとから割り込んで出ないように、少しだけ待つ
 	lead.textContent="オリジナルマステをゲットできる条件を達成しました！アンケートにご協力ください。";
 	surveyForm.hidden=false;
 	loadPrivacy();
@@ -205,12 +253,22 @@ surveyForm.onsubmit=async e=>{
 	if(prize && !postalValue) return message.textContent=RESULT_MESSAGES.invalid_postal;
 	if(prize && !phoneValue) return message.textContent=RESULT_MESSAGES.invalid_phone;
 	if(prize && !emailValue) return message.textContent=RESULT_MESSAGES.invalid_email;
+	if(party==="yes" && !partySize.value) return message.textContent=RESULT_MESSAGES.invalid_party_size;
+	const sets=prizeSets();
+	const thanks=!prize ? "送信ありがとうございました。" : sets>1 ? `送信ありがとうございました。景品${sets}セットの発送先を受け付けました。` : "送信ありがとうございました。景品の発送先を受け付けました。";
 
 	if(previewMode){ // プレビューでは、入力の確認までを行い、送信（記録）はしない
-		return block(prize ? `【${previewLabel}】送信ありがとうございました。景品の発送先を受け付けました。（記録は保存されていません）` : `【${previewLabel}】送信ありがとうございました。（記録は保存されていません）`);
+		return block(`【${previewLabel}】${thanks}（記録は保存されていません）`);
 	}
 	submitBtn.disabled=true;
 	submitBtn.textContent="送信中…";
+	// 画面を開いたときに、人数を聞けるか確かめられなかったときは、送る前に、もう一度確かめる。聞けるとわかったら、答えてもらってから送る
+	if(party==="unknown" && await Promise.race([checkParty(),wait(4000)])==="yes"){
+		submitBtn.textContent="送信する";
+		syncSubmit();
+		partySize.focus();
+		return message.textContent=RESULT_MESSAGES.invalid_party_size;
+	}
 	const answers={
 		p_participant_id:participant,
 		p_satisfaction:Number(satisfaction.value), // 「今回のスタンプラリーは楽しかったですか？」（1〜5）
@@ -232,8 +290,13 @@ surveyForm.onsubmit=async e=>{
 		p_saw_other_notices:yesNo("sawOtherNotices"),
 		p_motivation:motivationBlock.hidden ? null : (motivation.value.trim()||null) // 「参加していない」と答えた方だけの質問
 	};
-	let result=await db.rpc("submit_survey",{...answers,...added});
-	if(isMissingFunction(result.error)) result=await db.rpc("submit_survey",answers); // SQLを、まだ更新していない間は、これまでの質問の答えだけを送る
+	let result;
+	if(party==="yes"){ // 人数を答えてもらったときは、人数つきで送る（失敗しても、人数を落として送り直すことはしない）
+		result=await db.rpc("submit_survey_group",{...answers,...added,p_party_size:Number(partySize.value),p_prize_for_party:sets>1});
+	}else{
+		result=await db.rpc("submit_survey",{...answers,...added});
+		if(isMissingFunction(result.error)) result=await db.rpc("submit_survey",answers); // SQLを、まだ更新していない間は、これまでの質問の答えだけを送る
+	}
 	submitBtn.textContent="送信する";
 	syncSubmit();
 
@@ -243,7 +306,7 @@ surveyForm.onsubmit=async e=>{
 	}
 	if(result.data==="ok"){
 		safeSet(submittedKey,participant);
-		return block(prize ? "送信ありがとうございました。景品の発送先を受け付けました。" : "送信ありがとうございました。");
+		return block(thanks);
 	}
 	if(result.data==="already_submitted"){
 		safeSet(submittedKey,participant);

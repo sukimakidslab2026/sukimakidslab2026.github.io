@@ -330,6 +330,16 @@ alter table public.survey_responses add column if not exists checks_boards boole
 alter table public.survey_responses add column if not exists saw_other_notices boolean;
 alter table public.survey_responses add column if not exists motivation text;
 
+-- アンケート：何人かで、1台のスマホで参加したときの人数と、送る景品の数。この質問を足す前の回答は、どちらも null。
+--   party_size  このスマホ1台で、何人でスタンプラリーをしたか
+--   prize_sets  送る景品のセット数。景品を希望した回答だけ（参加した人数分を希望したら party_size、希望しなければ 1）
+alter table public.survey_responses add column if not exists party_size smallint;
+alter table public.survey_responses add column if not exists prize_sets smallint;
+alter table public.survey_responses drop constraint if exists survey_party_check;
+alter table public.survey_responses add constraint survey_party_check check (
+  (party_size is null or party_size between 1 and 10) and (prize_sets is null or prize_sets between 1 and 10)
+);
+
 -- ============================================================
 -- 2. 景品発送先（個人情報）：アンケート回答とは別のテーブルに保存する
 -- ============================================================
@@ -1157,6 +1167,96 @@ $$;
 revoke all on function public.submit_survey(text, integer, text, text, boolean, text, text, text, text, boolean, text, text, text, boolean, boolean, boolean, text) from public;
 grant execute on function public.submit_survey(text, integer, text, text, boolean, text, text, text, text, boolean, text, text, text, boolean, boolean, boolean, text) to anon, authenticated;
 
+-- 「このスマホ1台で、何人でスタンプラリーをしたか」の上限。
+-- アンケートの画面は、この関数があるときだけ、人数の質問を出す（SQLを実行する前に、人数を聞いてしまわないように）。
+-- 変えるときは、survey/index.html の選択肢と、上の survey_party_check も、同じ数にする。
+create or replace function public.survey_party_max()
+returns integer
+language sql
+immutable
+set search_path = ''
+as $$
+  select 10
+$$;
+
+revoke all on function public.survey_party_max() from public;
+grant execute on function public.survey_party_max() to anon, authenticated;
+
+-- アンケート送信（人数つき）。検査と保存は、そのまま submit_survey に任せて、保存できたときだけ、同じ処理の中で、人数とセット数を書き足す。
+--   p_party_size      このスマホ1台で、何人でスタンプラリーをしたか（1〜survey_party_max()）。範囲の外は 'invalid_party_size'（何も保存しない）
+--   p_prize_for_party 参加した人数分の景品を希望するか。希望しなければ、景品は1セット
+-- ほかの引数と戻り値は、submit_survey と同じ。人数の質問がない画面からの回答は、これまでどおり submit_survey が受け付ける。
+create or replace function public.submit_survey_group(
+  p_participant_id text,
+  p_satisfaction integer,
+  p_party_size integer,
+  p_prize_for_party boolean default false,
+  p_memorable_spot text default null,
+  p_comment text default null,
+  p_prize_requested boolean default false,
+  p_recipient_name text default null,
+  p_postal_code text default null,
+  p_address text default null,
+  p_phone text default null,
+  p_consent boolean default false,
+  p_workshop_participation text default null,
+  p_privacy_version text default null,
+  p_email text default null,
+  p_visited_new_place boolean default null,
+  p_checks_boards boolean default null,
+  p_saw_other_notices boolean default null,
+  p_motivation text default null
+)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_result text;
+begin
+  if p_party_size is null or p_party_size not between 1 and public.survey_party_max() then
+    return 'invalid_party_size';
+  end if;
+
+  v_result := public.submit_survey(
+    p_participant_id => p_participant_id,
+    p_satisfaction => p_satisfaction,
+    p_memorable_spot => p_memorable_spot,
+    p_comment => p_comment,
+    p_prize_requested => p_prize_requested,
+    p_recipient_name => p_recipient_name,
+    p_postal_code => p_postal_code,
+    p_address => p_address,
+    p_phone => p_phone,
+    p_consent => p_consent,
+    p_workshop_participation => p_workshop_participation,
+    p_privacy_version => p_privacy_version,
+    p_email => p_email,
+    p_visited_new_place => p_visited_new_place,
+    p_checks_boards => p_checks_boards,
+    p_saw_other_notices => p_saw_other_notices,
+    p_motivation => p_motivation
+  );
+
+  if v_result = 'ok' then
+    update public.survey_responses
+    set party_size = p_party_size,
+        prize_sets = case
+          when not coalesce(p_prize_requested, false) then null
+          when coalesce(p_prize_for_party, false) then p_party_size
+          else 1
+        end
+    where participant_id = btrim(p_participant_id);
+  end if;
+
+  return v_result;
+end;
+$$;
+
+revoke all on function public.submit_survey_group(text, integer, integer, boolean, text, text, boolean, text, text, text, text, boolean, text, text, text, boolean, boolean, boolean, text) from public;
+grant execute on function public.submit_survey_group(text, integer, integer, boolean, text, text, boolean, text, text, text, text, boolean, text, text, text, boolean, boolean, boolean, text) to anon, authenticated;
+
 -- ============================================================
 -- 7. 集計・Googleスプレッドシート同期用の関数
 --    Supabaseが正本。スプレッドシートは閲覧・集計用の同期先で、ここから書き戻すことはない。
@@ -1421,7 +1521,9 @@ begin
           'motivation', r.motivation,
           'comment', r.comment,
           'workshop', public.workshop_label(r.workshop_participation),
-          'prize', case when r.prize_requested then '希望' else '希望しない' end
+          'prize', case when not r.prize_requested then '希望しない'
+                        when r.prize_sets > 1 then '希望（' || r.prize_sets || 'セット）'
+                        else '希望' end
         ) order by r.submitted_at desc, r.id desc)
         from public.survey_responses r
         where not exists (select 1 from public.excluded_participants x where x.participant_id = r.participant_id)
@@ -2160,7 +2262,9 @@ select (r.submitted_at at time zone 'Asia/Tokyo') as "回答日時（日本時�
        public.workshop_label(r.workshop_participation) as "ワークショップ参加",
        case when r.prize_requested then '希望' else '希望しない' end as "景品",
        case when exists (select 1 from public.excluded_participants x where x.participant_id = r.participant_id)
-            then '除外' end as "テスト除外"
+            then '除外' end as "テスト除外",
+       r.party_size as "1台のスマホで参加した人数",
+       case when r.prize_requested then coalesce(r.prize_sets, 1) end as "景品のセット数"
 from public.survey_responses r
 order by r.submitted_at desc, r.id desc;
 
@@ -2175,7 +2279,8 @@ select (s.created_at at time zone 'Asia/Tokyo') as "回答日時（日本時間�
        s.email as "メールアドレス",
        s.privacy_version as "同意した規約の版",
        case when exists (select 1 from public.excluded_participants x where x.participant_id = s.participant_id)
-            then '除外' end as "テスト除外"
+            then '除外' end as "テスト除外",
+       coalesce((select r.prize_sets from public.survey_responses r where r.participant_id = s.participant_id), 1) as "景品のセット数"
 from public.prize_shipping s
 order by s.created_at desc, s.participant_id;
 
@@ -2240,6 +2345,8 @@ comment on column public.survey_responses.checks_boards is '普段、掲示板�
 comment on column public.survey_responses.saw_other_notices is 'スタンプラリーをきっかけに、すきまキッズラボ以外の掲示物も見たか（はい＝true）。旧い回答は null';
 comment on column public.survey_responses.motivation is 'スタンプラリーをしようと思ったきっかけ（ワークショップに参加していない方への質問。自由記述）';
 comment on column public.survey_responses.workshop_participation is 'ワークショップ参加有無（attended=参加した / not_attended=参加していない / unsure=わからない・覚えていない）';
+comment on column public.survey_responses.party_size is 'このスマホ1台で、何人でスタンプラリーをしたか（1〜10）。この質問を足す前の回答は null';
+comment on column public.survey_responses.prize_sets is '送る景品のセット数（1〜10）。景品を希望した回答だけ。参加した人数分を希望しなければ 1。この質問を足す前の回答は null（1セット）';
 comment on table public.prize_shipping is '景品の発送先（個人情報）。景品を希望した人だけ。管理者以外は読み取れない';
 comment on table public.excluded_participants is '集計・CSV・スプレッドシートから外す参加者（テストなど）。データは削除しない';
 comment on table public.admin_users is '管理画面を使えるユーザー（Supabase Authのユーザー）';

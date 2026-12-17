@@ -5,6 +5,7 @@ const workshopLabels={attended:"参加した",not_attended:"参加していな�
 const workshopName=v=>workshopLabels[v]||"";
 const yesNoName=v=>v===true?"はい":v===false?"いいえ":"";   // アンケートの「はい／いいえ」の質問（答えていないときは、空）
 const esc=v=>String(v??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m]));
+const prizeSetsOf=x=>x&&Number(x.prize_sets)>1?Number(x.prize_sets):1;   // 送る景品のセット数（人数の質問を足す前の回答は、1）
 const fmt=v=>v?new Date(v).toLocaleString("ja-JP"):"";
 const fmtShort=v=>new Date(v).toLocaleString("ja-JP",{month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"});
 const pct=v=>v===null||v===undefined?"—":`${(Number(v)*100).toFixed(1)}%`;
@@ -147,6 +148,8 @@ function renderStats(st){
  $("cSurveys").textContent=s.surveys;
  $("cSurveyRate").textContent=s.completers?`回答率 ${pct(s.surveys/s.completers)}`:"";
  $("cPrize").textContent=s.prize_requests;
+ const sets=surveys.filter(x=>x.prize_requested&&!excludedIds.has(x.participant_id)).reduce((t,x)=>t+prizeSetsOf(x),0);
+ $("cPrizeSets").textContent=s.prize_requests?`送る景品 ${sets}セット`:"";
  $("cAvg").textContent=s.avg_satisfaction===null?"—":Number(s.avg_satisfaction).toFixed(2);
  $("cExcluded").textContent=s.excluded_participants;
 
@@ -237,9 +240,9 @@ function renderSurveys(){
  visibleSurveyIds=list.map(x=>x.participant_id);pruneSelection(selectedSurveys,visibleSurveyIds);
  $("surveyBody").innerHTML=list.map(x=>`<tr class="${excludedIds.has(x.participant_id)?"excluded":""}">${checkCell(selectedSurveys,x.participant_id,`参加者 ${x.participant_id} の回答を選択`)}<td>${fmt(x.submitted_at)}</td><td>${esc(x.participant_id)}${badge(excludedIds.has(x.participant_id))}</td><td>${x.satisfaction??""}</td>
   <td>${yesNoName(x.visited_new_place)}</td><td>${yesNoName(x.checks_boards)}</td><td>${yesNoName(x.saw_other_notices)}</td><td>${esc(x.motivation)}</td>
-  <td>${esc(x.comment)}</td><td>${esc(workshopName(x.workshop_participation))}</td><td>${x.prize_requested?"希望":"—"}</td>
+  <td>${esc(x.comment)}</td><td>${esc(workshopName(x.workshop_participation))}</td><td>${x.party_size?`${esc(x.party_size)}人`:"—"}</td><td>${x.prize_requested?`希望（${prizeSetsOf(x)}セット）`:"—"}</td>
   <td>${shipIds.has(x.participant_id)?"登録あり":"—"}</td></tr>`).join("")
-  ||`<tr><td colspan="12" class="muted">該当する回答はありません。</td></tr>`;
+  ||`<tr><td colspan="13" class="muted">該当する回答はありません。</td></tr>`;
  updateSurveyBar();
 }
 
@@ -254,10 +257,11 @@ function formatPhone(value){
 }
 
 function renderShipping(){
- const list=shipping.filter(x=>visible(x.participant_id));
- $("shippingBody").innerHTML=list.map(x=>`<tr class="${excludedIds.has(x.participant_id)?"excluded":""}"><td>${fmt(x.created_at)}</td><td>${esc(x.participant_id)}${badge(excludedIds.has(x.participant_id))}</td>
+ const list=shipping.filter(x=>visible(x.participant_id)),answers=new Map(surveys.map(x=>[x.participant_id,x]));
+ const sets=x=>{const n=prizeSetsOf(answers.get(x.participant_id));return n>1?`<strong>${n}セット</strong>`:"1セット";};
+ $("shippingBody").innerHTML=list.map(x=>`<tr class="${excludedIds.has(x.participant_id)?"excluded":""}"><td>${fmt(x.created_at)}</td><td>${esc(x.participant_id)}${badge(excludedIds.has(x.participant_id))}</td><td>${sets(x)}</td>
   <td>${esc(x.recipient_name)}</td><td>${esc(x.postal_code)}</td><td>${esc(x.address)}</td><td>${esc(formatPhone(x.phone))}</td><td>${esc(x.email)}</td><td>${esc(x.privacy_version)}</td></tr>`).join("")
-  ||`<tr><td colspan="8" class="muted">景品発送先の登録はありません。</td></tr>`;
+  ||`<tr><td colspan="9" class="muted">景品発送先の登録はありません。</td></tr>`;
 }
 
 function csvCell(value){
@@ -280,18 +284,18 @@ async function exportCsv(button,build){
 const freshExclusions=async()=>new Set((await fetchAll(()=>db.from("excluded_participants").select("participant_id").order("participant_id"))).map(x=>x.participant_id));
 
 $("csvShippingBtn").onclick=()=>exportCsv($("csvShippingBtn"),async()=>{
- const [ships,ex]=await Promise.all([fetchAll(()=>db.from("prize_shipping").select("*").order("created_at").order("participant_id")),freshExclusions()]);
- const rows=ships.filter(x=>!ex.has(x.participant_id));
- downloadCsv("stamp-rally-shipping.csv",["送信日時","参加者ID","氏名","郵便番号","住所","電話番号","メールアドレス","同意した規約の版"],
-  rows.map(x=>[fmt(x.created_at),x.participant_id,x.recipient_name,x.postal_code,x.address,formatPhone(x.phone),x.email,x.privacy_version]));
+ const [ships,svs,ex]=await Promise.all([fetchAll(()=>db.from("prize_shipping").select("*").order("created_at").order("participant_id")),fetchAll(()=>db.from("survey_responses").select("*").order("submitted_at").order("id")),freshExclusions()]);
+ const rows=ships.filter(x=>!ex.has(x.participant_id)),answers=new Map(svs.map(x=>[x.participant_id,x]));
+ downloadCsv("stamp-rally-shipping.csv",["送信日時","参加者ID","景品のセット数","氏名","郵便番号","住所","電話番号","メールアドレス","同意した規約の版"],
+  rows.map(x=>[fmt(x.created_at),x.participant_id,prizeSetsOf(answers.get(x.participant_id)),x.recipient_name,x.postal_code,x.address,formatPhone(x.phone),x.email,x.privacy_version]));
  logEvent("csv_shipping");
  notify(`景品発送CSVを出力しました（${rows.length}件${ships.length-rows.length?`。除外した${ships.length-rows.length}件は含みません`:""}）。`);
 });
 $("csvSurveyBtn").onclick=()=>exportCsv($("csvSurveyBtn"),async()=>{
  const [svs,ex]=await Promise.all([fetchAll(()=>db.from("survey_responses").select("*").order("submitted_at").order("id")),freshExclusions()]);
  const rows=svs.filter(x=>!ex.has(x.participant_id));
- downloadCsv("stamp-rally-survey.csv",["送信日時","参加者ID","楽しかった度（1〜5）","普段行かない場所に足を運んだ","普段掲示板を見る","スタンプラリーをきっかけに他の掲示物も見た","きっかけ（ワークショップに参加していない方）","ご意見・ご感想","暗渠ワークショップ参加","景品希望"],
-  rows.map(x=>[fmt(x.submitted_at),x.participant_id,x.satisfaction,yesNoName(x.visited_new_place),yesNoName(x.checks_boards),yesNoName(x.saw_other_notices),x.motivation,x.comment,workshopName(x.workshop_participation),x.prize_requested?"希望":"希望しない"]));
+ downloadCsv("stamp-rally-survey.csv",["送信日時","参加者ID","楽しかった度（1〜5）","普段行かない場所に足を運んだ","普段掲示板を見る","スタンプラリーをきっかけに他の掲示物も見た","きっかけ（ワークショップに参加していない方）","ご意見・ご感想","暗渠ワークショップ参加","1台のスマホで参加した人数","景品希望","景品のセット数"],
+  rows.map(x=>[fmt(x.submitted_at),x.participant_id,x.satisfaction,yesNoName(x.visited_new_place),yesNoName(x.checks_boards),yesNoName(x.saw_other_notices),x.motivation,x.comment,workshopName(x.workshop_participation),x.party_size??"",x.prize_requested?"希望":"希望しない",x.prize_requested?prizeSetsOf(x):""]));
  logEvent("csv_survey");
  notify(`アンケートCSVを出力しました（${rows.length}件${svs.length-rows.length?`。除外した${svs.length-rows.length}件は含みません`:""}）。`);
 });
@@ -935,12 +939,12 @@ $("phaseAuto").onclick=()=>setPhase("auto");
 const BACKUP_COLUMNS={
  scan_events:["id","participant_id","stamp_code","scanned_at","user_agent","is_first_claim"],
  stamp_claims:["id","participant_id","stamp_code","sequence","first_scanned_at"],
- survey_responses:["id","participant_id","submitted_at","satisfaction","visited_new_place","checks_boards","saw_other_notices","motivation","comment","prize_requested","workshop_participation","memorable_spot"],
+ survey_responses:["id","participant_id","submitted_at","satisfaction","visited_new_place","checks_boards","saw_other_notices","motivation","comment","prize_requested","workshop_participation","memorable_spot","party_size","prize_sets"],
  prize_shipping:["participant_id","created_at","recipient_name","postal_code","address","phone","email","consent","privacy_version"],
  excluded_participants:["participant_id","reason","created_at"]
 };
 const BACKUP_README=title=>`すきまキッズラボ スタンプラリー：記録のバックアップ（${title}）\r\n\r\n`
- +`・scan_events.csv … QRコードの読み取り履歴（1回の読み取り＝1行）\r\n・stamp_claims.csv … 取得したスタンプ（参加者ごとの、初回の取得）\r\n・survey_responses.csv … アンケートの回答（satisfaction＝今回のスタンプラリーは楽しかったか（1〜5）、visited_new_place・checks_boards・saw_other_notices＝はい（true）／いいえ（false）、motivation＝きっかけ、comment＝ご意見・ご感想）\r\n`
+ +`・scan_events.csv … QRコードの読み取り履歴（1回の読み取り＝1行）\r\n・stamp_claims.csv … 取得したスタンプ（参加者ごとの、初回の取得）\r\n・survey_responses.csv … アンケートの回答（satisfaction＝今回のスタンプラリーは楽しかったか（1〜5）、visited_new_place・checks_boards・saw_other_notices＝はい（true）／いいえ（false）、motivation＝きっかけ、comment＝ご意見・ご感想、party_size＝1台のスマホで参加した人数、prize_sets＝送る景品のセット数（空なら1セット））\r\n`
  +`・prize_shipping.csv … 景品の発送先（氏名・住所などの個人情報を含みます）\r\n・excluded_participants.csv … 集計から除外していた参加者\r\n\r\n`
  +`・日時は、データベースのまま（世界協定時刻（UTC）で、末尾が +00:00 の形です。日本時間は、9時間後です）。\r\n・表計算ソフトで数式として実行されないよう、先頭が = + - @ の文字には、先頭に ' を付けています。\r\n・個人情報を含みます。取り扱いに注意し、不要になったら、削除してください。\r\n`;
 const csvText=(columns,rows)=>"﻿"+[columns,...rows.map(r=>columns.map(c=>{const v=r[c];return v===null||v===undefined?"":typeof v==="object"?JSON.stringify(v):v;}))].map(r=>r.map(csvCell).join(",")).join("\r\n");

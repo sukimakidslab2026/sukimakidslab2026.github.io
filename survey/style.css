@@ -28,6 +28,11 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .prize-help{margin:8px 0 10px}
 .prize:has(input:checked){border-color:var(--color-primary);background:var(--tint-accent-12)}
 .prize input{margin:0}
+/* 「参加した◯人分（◯セット）の景品を希望する」：「景品を希望する」の続きの項目として、左に、差し色の線 */
+.party-prize{margin:var(--space-3) 0 var(--space-4)}
+.party-prize .prize{margin:4px 0 6px}
+.party-prize .note{margin:0}
+@media(max-width:360px){.party-prize{padding-left:9px}.party-prize .prize{padding-left:10px;padding-right:10px;gap:8px}}   /* 狭い画面：「10人分（10セット）の」が、1行に収まる幅をとる */
 
 fieldset{border:0;padding:0;margin:0}
 fieldset[hidden]{display:none}
