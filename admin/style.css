@@ -172,3 +172,95 @@ button[aria-pressed="true"]{box-shadow:0 0 0 3px var(--color-mustard)}
 }
 @media(max-width:800px){.fish-editor{grid-template-columns:minmax(0,1fr)}.map-edit{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:720px){.crop-keys{display:none}.crop-layout{grid-template-columns:minmax(0,1fr)}dialog.crop-dialog{width:calc(100vw - 16px);padding:12px 12px}dialog.crop-dialog .dialog-actions{margin:12px -12px -12px;padding:10px 12px 12px;bottom:-12px}dialog.crop-dialog .dialog-actions #cropOk{flex:1 1 100%}dialog.crop-dialog .dialog-actions #cropFit,dialog.crop-dialog .dialog-actions #cropCancel{flex:1 1 0}}
+
+/* ── 運用の画面（景品の発送と個人情報の削除・お知らせ・開催結果のまとめ・システムの状態）。admin/ops.js・admin/report.js ── */
+.menu-alerts{margin:14px 0;padding:12px 16px;border:2px solid var(--color-mustard);border-radius:var(--radius-control);background:var(--tint-mustard-20)}
+.menu-alerts h3{margin:0 0 6px;font-size:16px}
+.menu-alerts ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.menu-alerts li{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;line-height:1.6}
+.menu-alerts .tag{flex:none;display:inline-block;padding:0 8px;border-radius:var(--radius-pill);border:2px solid var(--color-primary);background:var(--color-white);color:var(--color-primary);font-size:12px;font-weight:700;line-height:1.6}
+.menu-alerts .is-error .tag{background:var(--color-error);border-color:var(--color-error);color:var(--color-white)}
+.menu-alerts .is-warn .tag{background:var(--color-primary);color:var(--color-on-primary)}
+.menu-alerts a{color:var(--color-primary);font-weight:700}
+.menu-alerts code{font-size:13px}
+.field{display:block;margin:10px 0 0;font-size:13px;color:var(--color-text-muted)}
+.field input,.field textarea,.field select{display:block;width:100%;margin:4px 0 0;font:inherit;font-size:16px;color:var(--color-text);padding:10px;border:2px solid var(--color-secondary);border-radius:var(--radius-control);background:var(--color-white)}
+.field textarea{resize:vertical;min-height:70px}
+.field-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+.field-set{margin:12px 0 0;padding:8px 12px;border:2px solid var(--color-line);border-radius:var(--radius-control);min-width:0}
+.field-set legend{padding:0 6px;font-size:13px;color:var(--color-text-muted)}
+.field-set .toggle{display:inline-flex;margin-right:12px;padding:6px 0;font-size:15px}
+dialog h4{margin:14px 0 6px;font-size:13px;color:var(--color-text-muted)}
+dialog.notice-dialog,#shipEditDialog{width:min(94vw,640px);max-height:calc(100dvh - 24px);overflow:auto}
+.nt-preview{margin:0;padding:12px;border-radius:var(--radius-control);background:var(--tint-primary-08);max-width:none}
+.nt-preview .site-notice{pointer-events:none}
+.inline-select{display:inline-flex;align-items:center;gap:8px;font-size:14px}
+.inline-select select{margin:0}
+.ship-table{min-width:1000px}
+.ship-table td.nw,.notice-table td.nw{white-space:nowrap}
+.ship-table td.addr{min-width:240px}.ship-table td.memo{min-width:140px}
+.ship-table small,.notice-table small{display:block;margin-top:2px;font-size:12px;line-height:1.5;color:var(--color-text-muted)}
+.notice-table small.clip{max-width:420px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.ship-table tr.is-late td{background:var(--color-error-bg)}
+.ship-table td.pii-hidden{min-width:200px;font-size:13px}
+.state{display:inline-block;padding:0 10px;border:2px solid var(--color-secondary);border-radius:var(--radius-pill);font-size:12px;font-weight:700;line-height:1.7;white-space:nowrap;background:var(--color-white);color:var(--color-primary)}
+.state.is-shipped,.state.is-n-on{background:var(--color-primary);border-color:var(--color-primary);color:var(--color-on-primary)}
+.state.is-pending,.state.is-n-soon{background:var(--tint-mustard-20);border-color:var(--color-mustard)}
+.state.is-erased,.state.is-n-off,.state.is-n-done{background:var(--tint-primary-08);border-color:var(--color-text-muted);color:var(--color-text-muted)}
+.state.is-soon{background:var(--tint-mustard-20);border-color:var(--color-mustard)}
+.state.is-late{background:var(--color-error);border-color:var(--color-error);color:var(--color-white)}
+.card.is-warn{background:var(--tint-mustard-20);box-shadow:inset 0 0 0 2px var(--color-mustard)}
+.card.is-alert{background:var(--color-error-bg);box-shadow:inset 0 0 0 2px var(--color-error)}
+.bulk-date{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--color-text-muted)}
+.bulk-date input{margin:0;padding:6px 8px;font-size:14px}
+.ok-mark{display:inline-block;min-width:1.4em;text-align:center;font-weight:700}
+.ok-mark.is-ok{color:var(--color-primary)}.ok-mark.is-ng{color:var(--color-error)}
+#systemRows th{width:1%;white-space:nowrap;font-weight:700}
+.meter{height:10px;margin-top:6px;border-radius:5px;background:var(--tint-primary-08);overflow:hidden;max-width:360px}
+.meter span{display:block;height:100%;background:var(--color-secondary)}
+#backupLast.error{background:var(--color-error-bg);border-color:var(--color-error-line)}
+#shipNotice.error,#noticeNotice.error,#systemNotice.error{background:var(--color-error-bg);border-color:var(--color-error-line)}
+#shipStatus.error,#noticeStatus.error,#systemStatus.error,#reportStatus.error,#shipPolicyStatus.error,#adminStatus.error{color:var(--color-error)}
+/* 開催結果のまとめ：画面でも、印刷でも、同じ見た目。グラフの色は、ブランドの補助色（admin/report.js） */
+.report-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.report{max-width:760px}
+.report-title{margin:8px 0 4px;font-size:22px}
+.report .cards{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.report .card strong{font-size:28px}.report .card .unit{margin-left:4px;font-size:14px;color:var(--color-text-muted)}
+.report-block,.chart-block{margin:18px 0}
+.report-block h3,.chart-block h3{margin:0 0 6px}
+#reportText{display:block;width:100%;margin:6px 0 0;padding:10px;font:inherit;font-size:14px;line-height:1.8;color:var(--color-text);border:2px solid var(--color-line);border-radius:var(--radius-control);background:var(--tint-primary-08);resize:vertical}
+.chart{margin:0}
+.chart figcaption{font-size:15px;font-weight:700;margin:0 0 4px}
+.chart figcaption small{margin-left:6px;font-size:12px;font-weight:400;color:var(--color-text-muted)}
+.chart svg{display:block;width:100%;height:auto;max-width:640px}
+.chart svg .hit:hover,.chart svg .hit:focus{fill:var(--color-accent);fill-opacity:.16;outline:none}
+.meter-list{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:8px;max-width:640px}
+.meter-list li{display:grid;grid-template-columns:minmax(110px,220px) minmax(0,1fr) 3.2em;align-items:center;gap:10px;padding:2px 4px;border-radius:6px}
+.meter-list li:hover,.meter-list li:focus{background:var(--tint-accent-12);outline:none}
+.m-name{font-size:14px;overflow-wrap:anywhere}
+.m-bar{display:block;height:14px;background:var(--tint-primary-08);border-radius:0 7px 7px 0;overflow:hidden}
+.m-bar i{display:block;height:100%;border-radius:0 4px 4px 0;background:var(--color-secondary);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.m-val{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.chart-table{margin:6px 0 0}
+.report-comments{margin:6px 0;padding-left:1.2em}.report-comments li{margin:6px 0;line-height:1.7;overflow-wrap:anywhere}.report-comments small{margin-left:6px;color:var(--color-text-muted)}
+.chart-tip{position:fixed;z-index:30;max-width:260px;padding:6px 10px;border-radius:8px;background:var(--color-primary);color:var(--color-on-primary);font-size:13px;line-height:1.5;pointer-events:none;box-shadow:0 4px 14px rgba(48,85,126,.3)}
+.chart-tip[hidden]{display:none}
+@media(max-width:700px){
+ .field-row{grid-template-columns:minmax(0,1fr)}
+ .meter-list li{grid-template-columns:minmax(0,1fr) 3em;grid-template-areas:"n v" "b b"}
+ .meter-list .m-name{grid-area:n}.meter-list .m-val{grid-area:v}.meter-list .m-bar{grid-area:b}
+}
+@media print{
+ body{background:var(--color-white)}
+ .container{max-width:none;padding:0}
+ main>h1,main>p,main>section:not(#reportView),main>dialog,.no-print{display:none!important}
+ #reportView{display:block!important;border:0;padding:0;margin:0}
+ .report{max-width:none}
+ .report-block,.chart-block,.chart,.card{break-inside:avoid}
+ .chart svg{max-width:150mm}
+ .chart svg *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+ details.box{border:0;padding:0}
+ details.box>summary{font-size:13px}
+ #reportText{border:1px solid var(--color-text-muted);background:var(--color-white);resize:none}
+}

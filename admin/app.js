@@ -24,12 +24,14 @@ function notify(text,isError=false){
  const el=$("notice");el.textContent=text;el.hidden=false;el.classList.toggle("error",isError);
  clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>{el.hidden=true},isError?12000:7000);
 }
-// 画面は7つ：メニュー（ログイン後の最初の画面）／アンケート・集計（#survey）／スタンプ設定（#stamps）／公開の設定（#publish）／掲示板の地図の画像（#placesmap）／開催の状態（#schedule）／ログインと操作の履歴（#history）。URLの # で切り替わる
-const SECTIONS={menu:"adminMenu",survey:"dashboard",stamps:"stampSettings",publish:"publishSettings",placesmap:"placesMapSettings",schedule:"scheduleSettings",history:"historyView"};
+// 画面は11：メニュー（ログイン後の最初の画面）／アンケート・集計（#survey）／景品の発送と個人情報の削除（#shipping）／お知らせ（#notices）／開催結果のまとめ（#report）／スタンプ設定（#stamps）／公開の設定（#publish）／掲示板の地図の画像（#placesmap）／開催の状態（#schedule）／システムの状態（#system）／ログインと操作の履歴（#history）。URLの # で切り替わる
+// 発送・お知らせ・まとめ・システムの4つの画面の処理は、admin/ops.js（AdminOps）にある
+const SECTIONS={menu:"adminMenu",survey:"dashboard",shipping:"shippingView",notices:"noticesView",report:"reportView",stamps:"stampSettings",publish:"publishSettings",placesmap:"placesMapSettings",schedule:"scheduleSettings",system:"systemView",history:"historyView"};
 let loggedIn=false,currentSection="";
-const routeFromHash=()=>{const h=location.hash.replace(/^#/,"");return h==="survey"||h==="stamps"||h==="publish"||h==="placesmap"||h==="schedule"||h==="history"?h:"menu";};
+const routeFromHash=()=>{const h=location.hash.replace(/^#/,"");return Object.prototype.hasOwnProperty.call(SECTIONS,h)&&h!=="menu"?h:"menu";};
 function showSection(name){
  if(name!=="placesmap"&&mapSaved){mapPending=null;mapRemove=false;$("mapLinkInput").value=mapSaved.link;}   // 掲示板の地図の画像：確認のうえで離れたとき、保存していない変更は、捨てる（そのあとに、閉じるときの確認が出ないように）
+ AdminOps.leave(currentSection,name);   // 個人情報を表示していた画面から離れるときは、また隠す
  currentSection=name;
  $("login").hidden=true;
  for(const [key,id] of Object.entries(SECTIONS))$(id).hidden=key!==name;
@@ -39,9 +41,11 @@ function showSection(name){
  if(name==="placesmap")loadMapSettings();
  if(name==="schedule")loadSchedule();
  if(name==="history")loadHistory();
+ AdminOps.show(name);
  window.scrollTo(0,0);
 }
 function showLogin(text="",isError=false){
+ AdminOps.leave(currentSection,"");
  loggedIn=false;currentSection="";
  $("login").hidden=false;Object.values(SECTIONS).forEach(id=>{$(id).hidden=true;});
  $("loginMsg").textContent=text;$("loginMsg").classList.toggle("error",isError);
@@ -56,7 +60,7 @@ function loginErrorMessage(error){
 }
 function dbHint(error){
  const m=String(error?.message||error);
- return /admin_stats|v_admin_|prize_shipping|excluded_participants|admin_set_excluded|rally_config|admin_set_fish_order|admin_rally_info|admin_set_rally_info|admin_places_map|admin_set_places_map|rally_places_map|admin_rally_schedule|admin_set_phase_override|admin_delete_archive|rally_archive|rally_settings|admin_reset_progress|admin_full_reset_many|admin_delete_surveys|participant_resets|schema cache|does not exist/.test(m)
+ return /admin_stats|v_admin_|prize_shipping|excluded_participants|admin_set_excluded|rally_config|admin_set_fish_order|admin_rally_info|admin_set_rally_info|admin_places_map|admin_set_places_map|rally_places_map|admin_rally_schedule|admin_set_phase_override|admin_delete_archive|rally_archive|rally_settings|admin_reset_progress|admin_full_reset_many|admin_delete_surveys|participant_resets|prize_status|site_notices|admin_prize_policy|admin_set_prize_policy|admin_set_shipped|admin_erase_shipping|admin_update_shipping|admin_clear_survey_text|admin_notice_|admin_system_status|admin_add_admin|admin_remove_admin|schema cache|does not exist/.test(m)
   ?`${m}（Supabaseで最新の sql/schema.sql を実行したか確認してください）`:m;
 }
 
@@ -110,7 +114,7 @@ function updateParticipantBar(){
 function updateSurveyBar(){
  $("surveyBulk").hidden=!selectedSurveys.size;
  $("surveySelected").textContent=selectedSurveys.size;
- $("bulkDeleteSurvey").disabled=bulkBusy;$("bulkClearSurveys").disabled=bulkBusy;
+ $("bulkDeleteSurvey").disabled=bulkBusy;$("bulkClearText").disabled=bulkBusy;$("bulkClearSurveys").disabled=bulkBusy;
  syncSelectAll($("surveyAll"),selectedSurveys,visibleSurveyIds);
 }
 function setBulkBusy(flag){bulkBusy=flag;updateParticipantBar();updateSurveyBar();}
@@ -460,6 +464,21 @@ $("bulkDeleteSurvey").onclick=()=>{
 };
 surveyDeleteDialog.addEventListener("close",()=>{if(surveyDeleteDialog.returnValue==="ok")doDeleteSurveys();});
 
+// 自由記述（きっかけ・ご意見・ご感想）だけを消す：名前や連絡先が書かれていたとき、削除を求められたときに使う。楽しかった度・はい／いいえの回答・発送先は、そのまま残る
+$("bulkClearText").onclick=async()=>{
+ const ids=[...selectedSurveys];
+ if(!ids.length||bulkBusy)return;
+ if(ids.length>BULK_LIMIT)return notify(`一度に処理できるのは、${BULK_LIMIT}件までです（いま ${ids.length}件）。`,true);
+ if(!confirm(`選択した ${ids.length}件 の、自由記述（きっかけ・ご意見・ご感想）を消します。\n楽しかった度・はい／いいえの回答・景品の発送先は、そのまま残ります。\n元に戻せません（必要なら、先にCSVを保存してください）。よろしいですか？`))return;
+ setBulkBusy(true);
+ const {data,error}=await db.rpc("admin_clear_survey_text",{p_participant_ids:ids});
+ setBulkBusy(false);
+ if(error){console.error(error);return notify(`消せませんでした：${dbHint(error)}`,true);}
+ selectedSurveys.clear();
+ notify(`${data.cleared}件の自由記述を消しました。`);
+ await loadDashboard(true);
+};
+
 $("excludeBeforeBtn").onclick=async()=>{
  const value=$("excludeBefore").value;
  if(!value)return notify("日時を入力してください。",true);
@@ -492,7 +511,7 @@ $("loginForm").onsubmit=async e=>{
  await enter("login");
 };
 const logout=async()=>{await logWait("logout");await db.auth.signOut();location.hash="";location.reload();};
-["logoutBtn","logoutBtnMenu","logoutBtnStamps","logoutBtnPublish","logoutBtnMap","logoutBtnSchedule","logoutBtnHistory"].forEach(id=>{$(id).onclick=logout;});
+["logoutBtn","logoutBtnMenu","logoutBtnShipping","logoutBtnNotices","logoutBtnReport","logoutBtnStamps","logoutBtnPublish","logoutBtnMap","logoutBtnSchedule","logoutBtnSystem","logoutBtnHistory"].forEach(id=>{$(id).onclick=logout;});
 $("refreshBtn").onclick=()=>loadDashboard();
 $("autoRefresh").onchange=()=>{renderStatus();if($("autoRefresh").checked&&Date.now()-lastLoaded>REFRESH_MS)loadDashboard(true);};
 $("showExcluded").onchange=()=>{renderParticipants();renderSurveys();renderShipping();scanLimit=SCAN_PAGE;reloadScans();};
@@ -940,12 +959,17 @@ const BACKUP_COLUMNS={
  scan_events:["id","participant_id","stamp_code","scanned_at","user_agent","is_first_claim"],
  stamp_claims:["id","participant_id","stamp_code","sequence","first_scanned_at"],
  survey_responses:["id","participant_id","submitted_at","satisfaction","visited_new_place","checks_boards","saw_other_notices","motivation","comment","prize_requested","workshop_participation","memorable_spot","party_size","prize_sets"],
- prize_shipping:["participant_id","created_at","recipient_name","postal_code","address","phone","email","consent","privacy_version"],
+ prize_shipping:["participant_id","created_at","recipient_name","postal_code","address","phone","email","consent","privacy_version","admin_note"],
  excluded_participants:["participant_id","reason","created_at"]
+};
+// 発送の状況（個人情報なし）・お知らせ：SQLを更新したあとだけ、バックアップに入る（EXTRA）
+const BACKUP_EXTRA={
+ prize_status:["participant_id","shipped_at","erased_at","updated_at","updated_by"],
+ site_notices:["id","title","body","link_url","link_label","pages","show_from","show_until","enabled","style","sort_order","created_at","updated_at"]
 };
 const BACKUP_README=title=>`すきまキッズラボ スタンプラリー：記録のバックアップ（${title}）\r\n\r\n`
  +`・scan_events.csv … QRコードの読み取り履歴（1回の読み取り＝1行）\r\n・stamp_claims.csv … 取得したスタンプ（参加者ごとの、初回の取得）\r\n・survey_responses.csv … アンケートの回答（satisfaction＝今回のスタンプラリーは楽しかったか（1〜5）、visited_new_place・checks_boards・saw_other_notices＝はい（true）／いいえ（false）、motivation＝きっかけ、comment＝ご意見・ご感想、party_size＝1台のスマホで参加した人数、prize_sets＝送る景品のセット数（空なら1セット））\r\n`
- +`・prize_shipping.csv … 景品の発送先（氏名・住所などの個人情報を含みます）\r\n・excluded_participants.csv … 集計から除外していた参加者\r\n\r\n`
+ +`・prize_shipping.csv … 景品の発送先（氏名・住所などの個人情報を含みます。admin_note＝管理者のメモ）\r\n・excluded_participants.csv … 集計から除外していた参加者\r\n・prize_status.csv … 景品の発送の状況（shipped_at＝発送済みにした日時、erased_at＝発送先を削除した日時。個人情報は入りません）\r\n・site_notices.csv … サイトに出すお知らせ\r\n\r\n`
  +`・日時は、データベースのまま（世界協定時刻（UTC）で、末尾が +00:00 の形です。日本時間は、9時間後です）。\r\n・表計算ソフトで数式として実行されないよう、先頭が = + - @ の文字には、先頭に ' を付けています。\r\n・個人情報を含みます。取り扱いに注意し、不要になったら、削除してください。\r\n`;
 const csvText=(columns,rows)=>"﻿"+[columns,...rows.map(r=>columns.map(c=>{const v=r[c];return v===null||v===undefined?"":typeof v==="object"?JSON.stringify(v):v;}))].map(r=>r.map(csvCell).join(",")).join("\r\n");
 
@@ -975,14 +999,18 @@ function downloadBlob(filename,blob){
  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=filename;a.click();URL.revokeObjectURL(a.href);
 }
 const stampName=()=>{const d=new Date(),p=n=>String(n).padStart(2,"0");return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;};
-const zipOf=(title,byTable)=>makeZip([...SOURCES.map(([key])=>({name:`${key}.csv`,text:csvText(BACKUP_COLUMNS[key],byTable[key]||[])})),{name:"README.txt",text:BACKUP_README(title)}]);
+const zipOf=(title,byTable)=>makeZip([...SOURCES.map(([key])=>({name:`${key}.csv`,text:csvText(BACKUP_COLUMNS[key],byTable[key]||[])})),
+ ...Object.keys(BACKUP_EXTRA).filter(key=>byTable[key]).map(key=>({name:`${key}.csv`,text:csvText(BACKUP_EXTRA[key],byTable[key])})),{name:"README.txt",text:BACKUP_README(title)}]);
 const sortById=rows=>rows;   // 取り出すときに、並べてある
 
 // いまの記録を、CSV（ZIP）で保存する（除外した参加者の記録も、すべて含める）
 $("backupNow").onclick=()=>exportCsv($("backupNow"),async()=>{
  const get=(table,orders)=>fetchAll(()=>orders.reduce((q,o)=>q.order(o),db.from(table).select("*")));
- const [scans,claims,surveysAll,ships,excluded]=await Promise.all([get("scan_events",["id"]),get("stamp_claims",["id"]),get("survey_responses",["id"]),get("prize_shipping",["participant_id"]),get("excluded_participants",["participant_id"])]);
- downloadBlob(`stamp-rally-backup-${stampName()}.zip`,zipOf("いまの記録",{scan_events:scans,stamp_claims:claims,survey_responses:surveysAll,prize_shipping:ships,excluded_participants:excluded}));
+ const extra=async(table,orders)=>{try{return await get(table,orders);}catch(e){return null;}};   // SQLを更新する前は、まだない表（ないときは、入れない）
+ const [scans,claims,surveysAll,ships,excluded,status,notices]=await Promise.all([get("scan_events",["id"]),get("stamp_claims",["id"]),get("survey_responses",["id"]),get("prize_shipping",["participant_id"]),get("excluded_participants",["participant_id"]),extra("prize_status",["participant_id"]),extra("site_notices",["id"])]);
+ const byTable={scan_events:scans,stamp_claims:claims,survey_responses:surveysAll,prize_shipping:ships,excluded_participants:excluded};
+ if(status)byTable.prize_status=status;if(notices)byTable.site_notices=notices;
+ downloadBlob(`stamp-rally-backup-${stampName()}.zip`,zipOf("いまの記録",byTable));
  logEvent("backup");
  notify(`いまの記録をCSV（ZIP）で保存しました（読み取り${scans.length}件・スタンプ${claims.length}件・アンケート${surveysAll.length}件・発送先${ships.length}件・除外${excluded.length}人）。個人情報を含むので、取り扱いに注意してください。`);
 });
@@ -1027,7 +1055,7 @@ $("shippingBox").addEventListener("toggle",()=>{if($("shippingBox").open&&logged
 
 const HISTORY_PAGE=100;
 let historyRows=[],historyHasMore=false,historySeq=0;
-const HISTORY_EVENTS={login:"ログインした",visit:"/admin/ を開いた",logout:"ログアウトした",view_shipping:"景品の発送先（個人情報）を表示した",csv_shipping:"景品発送CSV（個人情報）を書き出した",csv_survey:"アンケートCSVを書き出した",backup:"記録のバックアップ（個人情報を含むZIP）を書き出した",archive_download:"自動削除のときに保存した記録（個人情報を含むZIP）を書き出した"};
+const HISTORY_EVENTS={login:"ログインした",visit:"/admin/ を開いた",logout:"ログアウトした",view_shipping:"景品の発送先（個人情報）を表示した",csv_shipping:"景品発送CSV（個人情報）を書き出した",csv_survey:"アンケートCSVを書き出した",backup:"記録のバックアップ（個人情報を含むZIP）を書き出した",archive_download:"自動削除のときに保存した記録（個人情報を含むZIP）を書き出した",backup_nopii:"記録のバックアップ（発送先を含まないZIP）を書き出した",password_change:"自分のパスワードを変えた"};
 const HISTORY_DELETED=[["scan_events","読み取り履歴","件"],["stamp_claims","取得したスタンプ","件"],["survey_responses","アンケートの回答","件"],["prize_shipping","景品の発送先（個人情報）","件"],["rally_archive","自動削除のときに保存した記録","行"]];
 const historyTime=v=>new Date(v).toLocaleString("ja-JP",{timeZone:"Asia/Tokyo",year:"numeric",month:"numeric",day:"numeric",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
 const historyNum=v=>Number(v)||0;
@@ -1060,7 +1088,11 @@ function describeHistory(row){
  if(s.start_date)out.push(`公開の設定：開催開始日を変えた${historySub(`${historyDay(s.start_date[0])} → ${historyDay(s.start_date[1])}`)}`);
  if(s.end_date)out.push(`公開の設定：開催終了日を変えた${historySub(`${historyDay(s.end_date[0])} → ${historyDay(s.end_date[1])}`)}`);
  if(d.saved&&d.saved.fish)out.push("スタンプ設定：保存した（順番は同じ）");
+ if(s.survey_end_date)out.push(`景品の設定：アンケートの受け付け終了日を${historyVerb(s.survey_end_date)}${historySub(`${historyDay(s.survey_end_date[0])} → ${historyDay(s.survey_end_date[1])}`)}`);
+ if(s.pii_erase_days)out.push(`景品の設定：発送先の自動削除の日数を${historyVerb(s.pii_erase_days)}${historySub(`${s.pii_erase_days[0]??"（なし）"} → ${s.pii_erase_days[1]??"（なし）"}`)}`);
+ if(s.pii_erase_deadline)out.push(`景品の設定：発送先の削除の最終期限を${historyVerb(s.pii_erase_deadline)}${historySub(`${historyDay(s.pii_erase_deadline[0])} → ${historyDay(s.pii_erase_deadline[1])}`)}`);
  if(d.saved&&d.saved.publish)out.push("公開の設定：保存した（内容は同じ）");
+ if(d.saved&&d.saved.prize_policy)out.push("景品の設定：保存した（内容は同じ）");
  if(d.places_map){
   const m=d.places_map,before=out.length;
   if(m.image)out.push(`掲示板の地図の画像：画像を${{added:"登録した",replaced:"差し替えた",removed:"削除した"}[m.image]||"変えた"}`);
@@ -1076,6 +1108,9 @@ function describeHistory(row){
   const parts=HISTORY_DELETED.filter(([k])=>d.deleted[k]).map(([k,name,unit])=>`${name} ${historyNum(d.deleted[k])}${unit}`);
   if(parts.length)out.push(`データを削除した${historySub(parts.join("・"))}`);
  }
+ for(const [key,label] of [["shipped","景品を、発送済みにした"],["unshipped","景品の発送済みを、取り消した（未発送に戻した）"],["erased","発送先（個人情報）を削除した"],["shipping_edit","発送先（個人情報）を修正した"],["text_cleared","アンケートの自由記述（きっかけ・ご意見）を消した"]])
+  if(d[key])out.push(`${label}${historySub(`${historyNum(d[key].n)}件`)}${historyIds(d[key])}`);
+ if(d.notices)for(const [key,label] of [["added","お知らせを追加した"],["saved","お知らせを保存した"],["deleted","お知らせを削除した"]])if(d.notices[key]!==undefined)out.push(`${label}${historySub(d.notices[key])}`);
  for(const mail of d.admins_add||[])out.push(`管理者を追加した${historySub(mail)}`);
  for(const mail of d.admins_remove||[])out.push(`管理者から外した${historySub(mail)}`);
  return out.length?out:["変更した"];
@@ -1119,8 +1154,8 @@ $("historyEmail").onchange=()=>loadHistory();
 $("historyMore").onclick=()=>loadHistory(true);
 
 // 保存していない変更があるまま、画面を閉じたり、メニューに戻ったりしないように確認する（スタンプ設定・公開の設定・掲示板の地図の画像）
-const dirtyOf=name=>name==="stamps"?fishDirty():name==="publish"?infoDirty():name==="placesmap"?mapDirty():false;
-window.addEventListener("beforeunload",e=>{if(fishDirty()||infoDirty()||mapDirty()){e.preventDefault();e.returnValue="";}});
+const dirtyOf=name=>name==="stamps"?fishDirty():name==="publish"?infoDirty():name==="placesmap"?mapDirty():name==="shipping"?AdminOps.dirty():false;
+window.addEventListener("beforeunload",e=>{if(fishDirty()||infoDirty()||mapDirty()||AdminOps.dirty()){e.preventDefault();e.returnValue="";}});
 window.addEventListener("hashchange",()=>{
  if(!loggedIn)return;
  const next=routeFromHash();
@@ -1137,4 +1172,5 @@ document.addEventListener("visibilitychange",()=>{
  if(!document.hidden&&!$("dashboard").hidden&&$("autoRefresh").checked&&Date.now()-lastLoaded>REFRESH_MS)loadDashboard(true);
 });
 
+AdminOps.init();
 (async()=>{const r=await db.auth.getSession();if(r.data.session)await enter("visit");})();

@@ -3,7 +3,7 @@
 <title>QRスタンプラリー 管理画面</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@700&display=swap">
-<link rel="stylesheet" href="../brand.css?v=b6ff3721"><link rel="stylesheet" href="style.css?v=1531d23a">
+<link rel="stylesheet" href="../brand.css?v=4b5498b5"><link rel="stylesheet" href="style.css?v=9c4f02dd">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
 <script src="../js/config.js?v=aae7ba99"></script>
 <script src="../js/fish-data.js?v=acd0a4fc"></script><script src="../js/fish.js?v=aabe1ce9"></script>
@@ -19,12 +19,20 @@
 <section id="adminMenu" hidden>
 <h2>メニュー</h2>
 <p class="note">開きたい画面を選んでください。</p>
+<div id="menuAlerts" class="menu-alerts" role="region" aria-label="いま対応が必要なこと" hidden>
+<h3>いま対応が必要なこと</h3>
+<ul id="menuAlertList"></ul>
+</div>
 <div class="menu-cards">
 <a class="menu-card" href="#survey"><strong>アンケート・集計</strong><span>参加者・QR読み込み履歴・アンケートの回答・景品の発送先・CSVの書き出し・テストデータの除外</span></a>
+<a class="menu-card" href="#shipping"><strong>景品の発送と個人情報の削除</strong><span>景品を送ったかの記録（発送済み）・発送先の修正・規約どおり（発送から60日以内）に個人情報を削除する・アンケートの受け付け終了日・自動削除の設定</span></a>
+<a class="menu-card" href="#notices"><strong>お知らせ</strong><span>トップ・スタンプラリー・アンケート・ギャラリーの上に出す「お知らせ」を、作る・直す・消す。出す期間も決められます（プログラムの編集は、いりません）</span></a>
+<a class="menu-card" href="#report"><strong>開催結果のまとめ</strong><span>参加者数・クリア人数・日別の推移・掲示板別・アンケートを、1枚にまとめて見る。印刷・PDF・報告用の文章にも使えます</span></a>
 <a class="menu-card" href="#stamps"><strong>スタンプ設定</strong><span>お魚が増えていく順番を決める。保存すると、参加者の画面に、すぐに反映されます</span></a>
 <a class="menu-card" href="#publish"><strong>公開の設定</strong><span>掲示板の地図を公開するか・Googleマイマップのリンク・開催開始日・開催終了日。サイトを公開していても、ここで「公開する」にするまで、地図は出ません</span></a>
 <a class="menu-card" href="#placesmap"><strong>掲示板の地図の画像</strong><span>Googleマップのリストのスクリーンショットを、決まった枠（横4：縦3）に合わせて切り取って登録し、タップするとリストが開くようにします。公開するのは「公開の設定」で切り替えます</span></a>
 <a class="menu-card" href="#schedule"><strong>開催の状態</strong><span>開催前・開催中・終了の切り替え（30分だけの手動の切り替え）・「開催まで待ってね」「開催終了しました」の画面の確認・記録の自動削除（開催開始の1秒前）と、CSVでの保存</span></a>
+<a class="menu-card" href="#system"><strong>システムの状態・管理者・バックアップ</strong><span>データベースの状態・スプレッドシートの同期・管理者の追加と削除・パスワードの変更・バックアップ（CSV）・困ったときの手順</span></a>
 <a class="menu-card" href="#history"><strong>ログインと操作の履歴</strong><span>だれが（メールアドレス）、いつ、この管理画面を開いたか・設定を変えたか・データを消したり書き出したりしたか</span></a>
 <a class="menu-card" href="../reset/"><strong>この端末の履歴を消す</strong><span>この端末のブラウザに保存された、サイトの履歴（参加者ID・スタンプ・「次回からは表示しない」の設定・管理者のログイン情報など）を、すべて消して、はじめて開いたときの状態に戻す（動作確認用）</span></a>
 </div>
@@ -117,11 +125,12 @@
 <div id="surveyBulk" class="bulkbar" role="region" aria-label="選択した回答のまとめての操作" hidden>
 <span>選択中：<strong id="surveySelected">0</strong>件</span>
 <button id="bulkDeleteSurvey" class="mini danger">選択した回答を削除…</button>
+<button id="bulkClearText" class="mini danger">自由記述（きっかけ・ご意見）だけを消す…</button>
 <button id="bulkClearSurveys" class="mini secondary">選択を解除</button>
 </div>
 
 <details class="box" id="shippingBox"><summary>景品発送先（個人情報）— 開くと表示されます</summary>
-<p class="note">氏名・住所・電話番号・メールアドレスを含みます。周囲に画面が見えない状況で開いてください。</p>
+<p class="note">氏名・住所・電話番号・メールアドレスを含みます。周囲に画面が見えない状況で開いてください。<strong>発送したかの記録・発送先の修正・個人情報の削除は、<a href="#shipping">「景品の発送と個人情報の削除」</a>の画面でします。</strong></p>
 <p class="note">「セット数」は、その発送先に送る景品の数です。1台のスマホで何人かで参加して人数分を希望した方は、2セット以上になります（人数の質問を足す前の申し込みは、1セットと出ます）。</p>
 <div class="table-wrap"><table><thead><tr><th>回答日時</th><th>参加者ID</th><th>セット数</th><th>氏名</th><th>郵便番号</th><th>住所</th><th>電話番号</th><th>メールアドレス</th><th>同意した規約の版</th></tr></thead><tbody id="shippingBody"></tbody></table></div>
 </details>
@@ -365,6 +374,181 @@
 </div>
 </section>
 
+<!-- 景品の発送と個人情報の削除：発送済みの記録（prize_status）・発送先の修正・個人情報の削除・受け付け終了日と自動削除の設定（rally_settings）。処理は admin/ops.js -->
+<section id="shippingView" hidden>
+<p class="crumbs"><a href="#">← メニューに戻る</a></p>
+<h2>景品の発送と個人情報の削除</h2>
+<p class="note">景品を送るために預かっている、氏名・住所・電話番号・メールアドレス（個人情報）を扱う画面です。
+<strong>規約（プライバシーポリシー）では、景品を発送してから60日以内に、個人情報を削除すると約束しています。</strong>
+景品を送ったら「発送済み」にして、期限までに「個人情報を削除」してください（自動で削除する設定もできます）。</p>
+<p id="shipNotice" class="notice" role="status" hidden></p>
+<p id="shipStatus" class="note" role="status"></p>
+<div id="shipMain" hidden>
+<div id="shipSummary" class="cards"></div>
+
+<details class="box" id="shipPolicyBox" open><summary>アンケートの受け付け終了と、自動削除の設定</summary>
+<p id="shipPolicyNow" class="notice" role="status"></p>
+<fieldset id="shipPolicyForm" class="pub-form">
+<div class="pub-field">
+<label for="shipEndDate"><strong>アンケート（景品の申し込み）の受け付け終了日</strong></label>
+<div class="pub-date"><input id="shipEndDate" type="date" min="2000-01-01" max="2100-12-31"><button type="button" id="shipEndClear" class="secondary">日付を消す</button></div>
+<p class="note">この日の 23:59:59（日本時間）まで受け付けます。そのあとは、アンケートの画面に「受け付けは終了しました」と出て、送信できなくなります。空にすると、いつまでも受け付けます（初期の状態）。</p>
+</div>
+<div class="pub-field">
+<label for="shipEraseDays"><strong>発送済みにしてから、何日たったら、自動で削除するか</strong></label>
+<div class="pub-date"><input id="shipEraseDays" type="number" min="1" max="365" step="1" inputmode="numeric" aria-describedby="shipEraseDaysNote"><span>日</span><button type="button" id="shipDaysClear" class="secondary">日数を消す</button></div>
+<p id="shipEraseDaysNote" class="note">「発送済み」にした日から、この日数がたった発送先の、氏名・住所・電話番号・メールアドレスが、自動で削除されます（<strong>元に戻せません</strong>）。<strong>おすすめは45日</strong>です（規約の60日より前に、余裕をもって消えます）。空にすると、自動では削除しません（初期の状態）。</p>
+</div>
+<div class="pub-field">
+<label for="shipEraseDeadline"><strong>最終期限（この日になったら、残っているすべての発送先を削除する）</strong></label>
+<div class="pub-date"><input id="shipEraseDeadline" type="date" min="2000-01-01" max="2100-12-31"><button type="button" id="shipDeadlineClear" class="secondary">日付を消す</button></div>
+<p class="note">この日の 0:00（日本時間）になったら、<strong>発送済みかどうかに関係なく</strong>、残っているすべての発送先が削除されます。発送を忘れていても、個人情報を、いつまでも持ち続けないための、最後の安全装置です。<strong>受け付け終了日より後の日付</strong>にしてください（受け付けを終了していないと、あとから申し込まれた分が、すぐに消えてしまうため）。空にすると、使いません。</p>
+</div>
+</fieldset>
+<div class="fish-actions">
+<button id="shipPolicySave" disabled>保存する</button>
+<button id="shipPolicyReset" class="secondary" disabled>保存した内容に戻す</button>
+</div>
+<p id="shipPolicyStatus" class="note" role="status"></p>
+</details>
+
+<h3>発送先の一覧</h3>
+<div class="filters">
+<label>表示<select id="shipFilter"></select></label>
+<label>検索<input id="shipSearch" placeholder="参加者ID（部分一致）"></label>
+<label class="toggle"><input type="checkbox" id="shipShowExcluded"> 除外した参加者も表示</label>
+<button type="button" id="shipPiiToggle" class="secondary" aria-pressed="false">個人情報を表示する</button>
+<button type="button" id="shipCsv">いま表示している発送先をCSVで保存</button>
+<button type="button" id="shipRefresh" class="secondary">更新</button>
+</div>
+<p class="note">氏名・住所などは、「個人情報を表示する」を押すまで、隠れています（押すと、履歴に残ります）。<strong>左のチェックボックスで選ぶと、画面の下に、まとめての操作（発送済みにする・個人情報を削除）が出ます。</strong>「セット数」は、その発送先に送る景品の数です。</p>
+<p id="shipCount" class="count" role="status"></p>
+<div class="table-wrap"><table class="ship-table"><thead id="shipHead"></thead><tbody id="shipRows"></tbody></table></div>
+<div id="shipBulk" class="bulkbar" role="region" aria-label="選択した発送先のまとめての操作" hidden>
+<span>選択中：<strong id="shipSelected">0</strong>件</span>
+<label class="bulk-date">発送した日<input id="shipDate" type="date" min="2000-01-01"></label>
+<button id="shipMark" class="mini">発送済みにする</button>
+<button id="shipUnmark" class="mini secondary">未発送に戻す</button>
+<button id="shipErase" class="mini danger">個人情報を削除…</button>
+<button id="shipClearSel" class="mini secondary">選択を解除</button>
+</div>
+<details class="box"><summary>この画面の使い方・決まり</summary>
+<ol class="note">
+<li>景品を送ったら、その発送先にチェックを入れて、<strong>「発送済みにする」</strong>を押します（発送した日は、初期は今日です。あとから日付を指定して記録することもできます）。</li>
+<li>発送済みにした日から数えて、<strong>60日以内</strong>に、発送先の個人情報を削除します。「削除の目安」に、規約の期限が出ます。50日をすぎると「期限が近い」、60日をすぎると「期限を過ぎた」に入ります。</li>
+<li><strong>「個人情報を削除」</strong>は、氏名・郵便番号・住所・電話番号・メールアドレス・メモを消します（<strong>元に戻せません</strong>）。アンケートの回答（楽しかった度など）と、発送の記録（いつ発送したか・いつ削除したか）は、残ります。</li>
+<li>削除の前に、必要なら「CSVで保存」で、発送先の一覧を手元に保存します（宛名の印刷など）。CSVも個人情報なので、発送が終わったら、パソコンからも削除してください。</li>
+<li>住所の書き間違いなどは、行の<strong>「修正」</strong>で直せます（アンケートの画面と同じ形で検査します）。</li>
+<li>テスト用に除外した参加者（「アンケート・集計」の画面で設定）の発送先は、CSVに含まれません。</li>
+</ol></details>
+</div>
+<p><button id="logoutBtnShipping" class="secondary">ログアウト</button></p>
+</section>
+
+<!-- お知らせ：サイトの各ページの上に出すお知らせ（site_notices）。参加者が読むのは site_notices_for（js/notices.js）だけ。処理は admin/ops.js -->
+<section id="noticesView" hidden>
+<p class="crumbs"><a href="#">← メニューに戻る</a></p>
+<h2>お知らせ</h2>
+<p class="note">サイトの上に出す「お知らせ」を、ここで作ります（プログラムの編集は、いりません）。出したいページ（トップ・スタンプラリー・アンケート・ギャラリー）と、出す期間を決められます。
+保存すると、参加者の画面には、次に開いたとき（再読み込みしたとき）から出ます。<strong>1つのページに同時に出るのは、最大5件</strong>です（並び順の小さいものが上）。</p>
+<p id="noticeNotice" class="notice" role="status" hidden></p>
+<p id="noticeStatus" class="note" role="status"></p>
+<div class="fish-actions">
+<button id="noticeNew">新しいお知らせを作る…</button>
+<label class="inline-select">ひな形から作る<select id="noticeTemplate"></select></label>
+</div>
+<div class="table-wrap"><table class="notice-table"><thead><tr><th scope="col">いまの状態</th><th scope="col">お知らせ</th><th scope="col">出すページ</th><th scope="col">出す期間（日本時間）</th><th scope="col">並び順</th><th scope="col">操作</th></tr></thead><tbody id="noticeRows"></tbody></table></div>
+<details class="box"><summary>この画面の使い方</summary>
+<ol class="note">
+<li>「新しいお知らせを作る」（または「ひな形から作る」）を押して、タイトルと本文を入れ、出すページを選んで保存します。</li>
+<li>期間を入れると、その期間の間だけ出ます（空なら、すぐに、いつまでも出ます）。「表示する」のチェックを外すと、消さずに、いったん止められます。</li>
+<li>リンクは、<code>https://…</code> から始まるアドレス、または、このサイトの中のページ（<code>/survey/</code> のような、<code>/</code> から始まる形）だけ入れられます。</li>
+<li>「重要」にすると、黄色の線と「重要」の札がつきます。本当に目立たせたいときだけ使ってください。</li>
+<li>お知らせの文章に、個人情報（個人の名前・連絡先）は書かないでください。誰でも見られます。</li>
+</ol></details>
+<p><button id="logoutBtnNotices" class="secondary">ログアウト</button></p>
+</section>
+
+<!-- 開催結果のまとめ：admin_stats とアンケートの回答から、1枚のまとめを作る（個人情報は入らない）。印刷・PDF・報告用の文章に使う。処理は admin/ops.js -->
+<section id="reportView" hidden>
+<p class="crumbs no-print"><a href="#">← メニューに戻る</a></p>
+<div class="report-actions no-print">
+<button id="reportRefresh">更新</button>
+<button id="reportPrint" class="secondary">印刷する・PDFにする</button>
+<button id="reportCsv" class="secondary">集計表をCSVで保存</button>
+<label class="toggle"><input type="checkbox" id="reportComments"> ご意見・ご感想も載せる</label>
+</div>
+<p id="reportStatus" class="note no-print" role="status"></p>
+<div id="reportBody" class="report" hidden>
+<h2 class="report-title">すきまキッズラボ スタンプラリー 開催結果のまとめ</h2>
+<p id="reportPeriod" class="note"></p>
+<div id="reportTiles" class="cards"></div>
+<div class="report-block">
+<h3>報告用の文章（コピーして使えます）</h3>
+<textarea id="reportText" rows="7" readonly aria-label="報告用の文章"></textarea>
+<p class="note no-print"><button type="button" id="reportCopy" class="mini secondary">文章をコピー</button> <span id="reportCopyState" role="status"></span></p>
+</div>
+<div id="reportCharts"></div>
+<div id="reportCommentBox" class="report-block" hidden>
+<h3>ご意見・ご感想（アンケートの自由記述）</h3>
+<p class="note no-print">個人が特定される内容（名前・連絡先など）が含まれていないか、確認してから、印刷・提出してください。</p>
+<ul id="reportCommentList" class="report-comments"></ul>
+</div>
+<p class="note">集計は、テストなどで除外した参加者を含みません。「クリア」は、景品をゲットできる条件（<span id="reportRequired">3</span>個以上）を満たした人、「コンプリート」は、6個すべて集めた人です。日付は、日本時間です。</p>
+<p id="reportMade" class="note"></p>
+</div>
+<p class="no-print"><button id="logoutBtnReport" class="secondary">ログアウト</button></p>
+</section>
+
+<!-- システムの状態・管理者・バックアップ：admin_system_status・admin_add_admin・admin_remove_admin・パスワードの変更・バックアップ（CSV）。処理は admin/ops.js -->
+<section id="systemView" hidden>
+<p class="crumbs"><a href="#">← メニューに戻る</a></p>
+<h2>システムの状態・管理者・バックアップ</h2>
+<p class="note">このシステムが、いま、ちゃんと動いているかを確かめる画面です。管理者の追加・削除、パスワードの変更、バックアップ（記録のCSV）もここでします。困ったときの手順は、下の「困ったとき」にあります。</p>
+<p id="systemNotice" class="notice" role="status" hidden></p>
+<p id="systemStatus" class="note" role="status"></p>
+<div id="systemMain" hidden>
+<details class="box" open><summary>いまの状態</summary>
+<div class="table-wrap"><table class="small-table"><tbody id="systemRows"></tbody></table></div>
+<p class="note">「新しい機能」が×のときは、SupabaseのSQL Editorで、<code>sql/update_2026-12-23.sql</code> の全体を貼り付けて、Run を押してください（手順は、運用マニュアルの「SQLを実行する」）。</p>
+</details>
+
+<details class="box" open><summary>管理者</summary>
+<p class="note">この管理画面に入れる人です。<strong>人ごとに、別のアカウントを作る</strong>と、「ログインと操作の履歴」で、だれが何をしたか分かれます。管理者を足すには、先に、Supabase の Authentication → Users で、その人のアカウント（メールアドレスとパスワード）を作ってください。</p>
+<div class="table-wrap"><table class="small-table"><thead><tr><th scope="col">メールアドレス</th><th scope="col">最後に開いた日時</th><th scope="col">操作</th></tr></thead><tbody id="adminRows"></tbody></table></div>
+<form id="adminAddForm" class="filters">
+<label>管理者に足す人のメールアドレス<input id="adminAddEmail" type="email" autocomplete="off" placeholder="例：name@example.com" required></label>
+<button type="submit" id="adminAddBtn">管理者に足す</button>
+</form>
+<form id="passwordForm" class="filters">
+<label>新しいパスワード（10文字以上）<input id="newPassword" type="password" minlength="10" autocomplete="new-password" required></label>
+<label>もう一度<input id="newPassword2" type="password" minlength="10" autocomplete="new-password" required></label>
+<button type="submit" id="passwordBtn" class="secondary">自分のパスワードを変える</button>
+</form>
+<p id="adminStatus" class="note" role="status"></p>
+</details>
+
+<details class="box" open><summary>バックアップ</summary>
+<p class="note">記録（読み取り履歴・スタンプ・アンケート・景品の発送の状況・お知らせなど）を、CSVにして、パソコンに保存します。<strong>Supabaseの無料プランには、自動のバックアップがありません。</strong>開催の期間中と終了後は、週に1回ほど、保存してください。</p>
+<p id="backupLast" class="notice" role="status"></p>
+<div class="fish-actions">
+<button id="backupNoPii" type="button">発送先（個人情報）を含まないバックアップ</button>
+<button id="backupWithPii" type="button" class="secondary">発送先を含むバックアップ（個人情報あり）</button>
+</div>
+<p class="note">「発送先を含まない」ほうは、氏名・住所・電話番号・メールアドレスを入れません（アンケートの自由記述には、書かれた内容が、そのまま入ります）。普段は、こちらを使ってください。<strong>「発送先を含む」ほうは、個人情報が入ります。</strong>規約で、発送から60日以内に削除すると約束しているので、保存したファイルも、発送が終わったら、パソコンから削除してください。</p>
+</details>
+
+<details class="box"><summary>困ったとき</summary>
+<ul class="note">
+<li><strong>運用マニュアル</strong>（文章を直す・お知らせを出す・景品の発送と個人情報の削除・バックアップ・トラブルの対処・来年も使うとき）：<a href="https://github.com/sukimakidslab2026/sukimakidslab2026.github.io/blob/main/docs/運用マニュアル.md" target="_blank" rel="noopener noreferrer">docs/運用マニュアル.md（GitHubで開く）</a></li>
+<li><strong>プロジェクトの説明（技術的な内容・SQLの実行の手順）</strong>：<a href="https://github.com/sukimakidslab2026/sukimakidslab2026.github.io/blob/main/README.md" target="_blank" rel="noopener noreferrer">README.md（GitHubで開く）</a></li>
+<li>画面が開かない・ログインできないときは、運用マニュアルの「トラブルのときは」を見てください。</li>
+<li>Supabase の無料プランは、<strong>1週間ほど、ほとんど使われないと、一時停止する</strong>ことがあります（Supabase のダッシュボードで「Restore」（または「Resume project」）を押すと、元に戻せます。記録は消えません）。<strong>発送先の個人情報が残っているあいだは、スプレッドシートの同期（5分ごと）を止めないでください。</strong>同期が動いていれば、停止しにくく、自動削除も動きます。</li>
+</ul></details>
+</div>
+<p><button id="logoutBtnSystem" class="secondary">ログアウト</button></p>
+</section>
+
 <!-- ログインと操作の履歴：だれが（メールアドレス）、いつ、何をしたか（admin_audit_log）。読むのは admin_audit_list。記録するのは、admin_log_event（ログイン・訪問・書き出しなど）と、データベースのトリガー（変更・削除） -->
 <section id="historyView" hidden>
 <p class="crumbs"><a href="#">← メニューに戻る</a></p>
@@ -390,6 +574,74 @@
 </details>
 <p><button id="logoutBtnHistory" class="secondary">ログアウト</button></p>
 </section>
+
+<!-- 発送先の修正：アンケートの画面と同じ形で検査してから、admin_update_shipping に送る -->
+<dialog id="shipEditDialog" aria-labelledby="shipEditTitle">
+<form id="shipEditForm" novalidate>
+<h3 id="shipEditTitle">発送先を修正する</h3>
+<p class="note" id="shipEditWho"></p>
+<label class="field">氏名<input id="seName" maxlength="100" autocomplete="off" required></label>
+<label class="field">郵便番号<input id="sePostal" inputmode="numeric" autocomplete="off" placeholder="123-4567" required></label>
+<label class="field">住所<input id="seAddress" maxlength="300" autocomplete="off" required></label>
+<label class="field">電話番号<input id="sePhone" inputmode="tel" autocomplete="off" placeholder="09012345678" required></label>
+<label class="field">メールアドレス<input id="seEmail" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+<label class="field">メモ（管理者だけが見ます。300文字まで）<textarea id="seNote" rows="2" maxlength="300"></textarea></label>
+<p id="seError" class="notice error" role="alert" hidden></p>
+<div class="dialog-actions"><button type="submit" id="seSave">保存する</button><button type="button" id="seCancel" class="secondary">キャンセル</button></div>
+</form>
+</dialog>
+
+<!-- 発送先（個人情報）の削除：確認（元に戻せない。まだ発送していないものが含まれるときは、警告する） -->
+<dialog id="shipEraseDialog" aria-labelledby="shipEraseTitle">
+<form method="dialog">
+<h3 id="shipEraseTitle">発送先の個人情報を削除しますか？</h3>
+<div id="shipEraseBody" class="note"></div>
+<label class="toggle"><input type="checkbox" id="shipEraseSure"> 上の内容を確認しました</label>
+<div class="dialog-actions"><button type="submit" value="ok" class="danger" id="shipEraseOk" disabled>削除する</button><button type="submit" value="cancel" class="secondary" autofocus>やめる</button></div>
+</form>
+</dialog>
+
+<!-- 受け付け終了日・自動削除の設定を保存すると、いますぐ削除される発送先があるときの確認 -->
+<dialog id="policyEraseDialog" aria-labelledby="policyEraseTitle">
+<form method="dialog">
+<h3 id="policyEraseTitle">この設定で、いますぐ削除されます</h3>
+<div id="policyEraseBody" class="note"></div>
+<label class="toggle"><input type="checkbox" id="policyEraseSure"> 上の内容を確認しました</label>
+<div class="dialog-actions"><button type="submit" value="ok" class="danger" id="policyEraseOk" disabled>保存して、削除する</button><button type="submit" value="cancel" class="secondary" autofocus>やめる</button></div>
+</form>
+</dialog>
+
+<!-- お知らせの作成・編集：保存は admin_notice_save。下の「見え方」は、参加者の画面と同じ部品（brand.css の .site-notice） -->
+<dialog id="noticeDialog" class="notice-dialog" aria-labelledby="noticeTitle">
+<form id="noticeForm" novalidate>
+<h3 id="noticeTitle">お知らせを作る</h3>
+<label class="field">タイトル（80文字まで）<input id="ntTitle" maxlength="80" autocomplete="off" required></label>
+<label class="field">本文（1500文字まで。空でもかまいません）<textarea id="ntBody" rows="5" maxlength="1500"></textarea></label>
+<div class="field-row">
+<label class="field">リンク（なくてもかまいません）<input id="ntLink" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://… または /survey/"></label>
+<label class="field">リンクの文字（40文字まで）<input id="ntLabel" maxlength="40" autocomplete="off" placeholder="詳しく見る"></label>
+</div>
+<fieldset class="field-set"><legend>出すページ（1つ以上）</legend>
+<label class="toggle"><input type="checkbox" name="ntPage" value="top"> トップページ</label>
+<label class="toggle"><input type="checkbox" name="ntPage" value="rally"> スタンプラリー</label>
+<label class="toggle"><input type="checkbox" name="ntPage" value="survey"> アンケート</label>
+<label class="toggle"><input type="checkbox" name="ntPage" value="gallery"> ギャラリー</label>
+</fieldset>
+<div class="field-row">
+<label class="field">出し始める日時（日本時間。空なら、すぐ）<input id="ntFrom" type="datetime-local"></label>
+<label class="field">出し終わる日時（日本時間。空なら、いつまでも）<input id="ntUntil" type="datetime-local"></label>
+</div>
+<div class="field-row">
+<label class="field">種類<select id="ntStyle"><option value="info">通常</option><option value="important">重要（黄色の線と札つき）</option></select></label>
+<label class="field">並び順（小さいほど上。−1000〜1000）<input id="ntSort" type="number" min="-1000" max="1000" step="1" value="0"></label>
+</div>
+<label class="toggle"><input type="checkbox" id="ntEnabled" checked> 表示する（外すと、消さずに止めておけます）</label>
+<h4>見え方（参加者の画面）</h4>
+<div id="ntPreview" class="site-notices nt-preview" aria-live="polite"></div>
+<p id="ntError" class="notice error" role="alert" hidden></p>
+<div class="dialog-actions"><button type="submit" id="ntSave">保存する</button><button type="button" id="ntCancel" class="secondary">キャンセル</button></div>
+</form>
+</dialog>
 
 <!-- 開催開始日を、記録の自動削除が、いますぐ動く日付にするときの確認（記録が保存されたうえで、すべて削除される） -->
 <dialog id="purgeDialog" aria-labelledby="purgeTitle">
@@ -418,4 +670,4 @@
 <div id="surveyDeleteBody" class="note"></div>
 <div class="dialog-actions"><button type="submit" value="ok" class="danger">削除する</button><button type="submit" value="cancel" class="secondary" autofocus>やめる</button></div>
 </form>
-</dialog></main><script src="crop.js?v=436c1612"></script><script src="app.js?v=744346f3"></script></body></html>
+</dialog></main><script src="crop.js?v=436c1612"></script><script src="ops.js?v=4ddf9db3"></script><script src="report.js?v=5506c0d9"></script><script src="app.js?v=9fe5a403"></script></body></html>
