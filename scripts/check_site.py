@@ -879,6 +879,21 @@ def sql_func(sql, name):
     return m.group(0) if m else ""
 
 
+LATER_UPDATE = "sql/update_2026-12-23.sql"
+
+
+def replaced_later(name):
+    """あとの更新用のSQL（2026-12-23）が、作り直している関数か。そうなら、前の更新用のSQLとは、同じ内容ではなくなる（あとのほうと、check_ops が比べる）"""
+    return bool(re.search(rf"create or replace function (?:public|private)\.{name}\(", read(LATER_UPDATE)))
+
+
+def without_funcs(text, names):
+    """文章から、指定した関数の定義（create の行から、次の「$$;」まで）を取り除く"""
+    for name in names:
+        text = re.sub(rf"create or replace function (?:public|private)\.{name}\(.*?\n\$\$;\n?", "", text, flags=re.S)
+    return "\n".join(line for line in text.split("\n") if not line.lstrip().startswith("--"))   # 関数の前の説明（コメントの行）は、比べない
+
+
 def check_schedule():
     """開催の期間（開催前・開催中・終了）・30分だけの手動の切り替え・記録の自動削除（保存してから削除）：SQL・スタンプラリー画面・管理画面が、そろっているか"""
     sql, rally_js, rally_html = read("sql/schema.sql"), read("rally/app.js"), read("rally/index.html")
@@ -1179,8 +1194,9 @@ def check_admin_history():
         a, b = text.find(start), text.find(end)
         return text[a:b + len(end)] if 0 <= a < b else ""
 
+    later = ["admin_audit_merge", "admin_audit_on_settings", "admin_log_event"]   # 2026-12-23 の更新が作り直した関数（check_ops が比べる）
     body = block(sql)
-    if not body or body != block(upd):
+    if not body or without_funcs(body, later) != without_funcs(block(upd), later):
         problems.append("sql/schema.sql と sql/update_2026-12-16.sql の「2026-12-16 の追加分」が、同じ内容ではありません（片方だけ直していませんか）")
     for needle in ("\nbegin;\nset local lock_timeout = '5s';", "\ncommit;\n", "notify pgrst, 'reload schema';"):
         if needle not in upd:
@@ -1217,13 +1233,14 @@ def check_admin_history():
             problems.append(f"sql/schema.sql: 履歴の記録に、発送先の項目（{column}）が出てきます（履歴には、参加者の個人情報を入れない決まりです）")
 
     # --- 記録する出来事の名前：管理画面が送る名前・SQLが受け付ける名前・画面に出す言葉が、そろっている ---
-    sent = set(re.findall(r'logEvent\("(\w+)"\)', admin_js)) | set(re.findall(r'enter\("(\w+)"\)', admin_js)) | set(re.findall(r'logWait\("(\w+)"\)', admin_js))
+    ops_js = read("admin/ops.js")
+    sent = set(re.findall(r'logEvent\("(\w+)"\)', admin_js + ops_js)) | set(re.findall(r'logEvent\(withPii\?"(\w+)":"(\w+)"\)', ops_js)[0] if re.search(r'logEvent\(withPii\?"(\w+)":"(\w+)"\)', ops_js) else ()) | set(re.findall(r'enter\("(\w+)"\)', admin_js)) | set(re.findall(r'logWait\("(\w+)"\)', admin_js))
     accepted = set()
     for group in re.findall(r"when p_event in \(([^)]*)\)", sql_func(sql, "admin_log_event")):
         accepted |= set(re.findall(r"'(\w+)'", group))
     words = re.search(r"const HISTORY_EVENTS=\{(.*?)\};", admin_js)
     shown = set(re.findall(r'(\w+):"', words.group(1))) if words else set()
-    expected = {"login", "visit", "logout", "view_shipping", "csv_shipping", "csv_survey", "backup", "archive_download"}
+    expected = {"login", "visit", "logout", "view_shipping", "csv_shipping", "csv_survey", "backup", "archive_download", "backup_nopii", "password_change"}
     for label, got in (("管理画面が記録する出来事（admin/app.js）", sent), ("SQLが受け付ける出来事（admin_log_event）", accepted), ("画面に出す言葉（HISTORY_EVENTS）", shown)):
         if got != expected:
             problems.append(f"{label}が、そろっていません。足りない：{sorted(expected - got)}／余分：{sorted(got - expected)}")
@@ -1231,7 +1248,7 @@ def check_admin_history():
     for needle in ('href="#history"', 'id="historyView"', 'id="historyKind"', 'id="historyEmail"', 'id="historyRefresh"', 'id="historyStatus"', 'id="historyBody"', 'id="historyMore"', 'id="logoutBtnHistory"', "sql/update_2026-12-16.sql"):
         if needle not in admin_html:
             problems.append(f"admin/index.html に「{needle}」がありません")
-    for needle in ('history:"historyView"', 'h==="history"', '"logoutBtnHistory"', '"admin_audit_list"', 'if(row.email)return esc(row.email);', 'const historySub=text=>`<small>${esc(text)}</small>`;', 'esc(row.device||"—")', "sql/update_2026-12-16.sql"):
+    for needle in ('history:"historyView"', 'routeFromHash()==="history"', '"logoutBtnHistory"', '"admin_audit_list"', 'if(row.email)return esc(row.email);', 'const historySub=text=>`<small>${esc(text)}</small>`;', 'esc(row.device||"—")', "sql/update_2026-12-16.sql"):
         if needle not in admin_js:
             problems.append(f"admin/app.js に「{needle}」がありません")
 
@@ -1290,6 +1307,165 @@ def check_public_counts():
         ok("みんなの記録：SQL（人数だけ・除外した参加者は数えない・開催前は出さない）と、スタンプラリー画面（読み込めたら出す・スタンプをもらったら数え直す）が、そろっています")
 
 
+
+def sql_functions(text):
+    """SQLの文章から、関数の定義を {(スキーマ, 名前, 引数の並び): 本文} にする（create の行から、次の「$$;」まで）"""
+    out = {}
+    found = list(re.finditer(r"create or replace function (public|private)\.(\w+)\(", text))
+    for i, m in enumerate(found):
+        limit = found[i + 1].start() if i + 1 < len(found) else len(text)
+        end = text.find("\n$$;", m.start())
+        if end == -1 or end > limit:
+            continue   # 本文の終わり（$$;）が見つからない書き方は、取り出さない
+        args = text[m.end():text.find(")", m.end())]
+        out[(m.group(1), m.group(2), re.sub(r"\s+", " ", args).strip())] = text[m.start():end + 4]
+    return out
+
+
+def check_ops():
+    """運用の画面（2026-12-23）：景品の発送と個人情報の削除（規約の60日）・アンケートの受け付け終了日・お知らせ・開催結果のまとめ・システムの状態。SQL・参加者の画面・管理画面・手順書が、そろっているか"""
+    sql, upd = read("sql/schema.sql"), read(LATER_UPDATE)
+    html, app, ops, report, css = read("admin/index.html"), read("admin/app.js"), read("admin/ops.js"), read("admin/report.js"), read("admin/style.css")
+    notices, survey_js, survey_html, readme = read("js/notices.js"), read("survey/app.js"), read("survey/index.html"), read("README.md")
+    policy = read("survey/privacy.html")
+    problems = []
+
+    # --- SQL：更新用のSQLの関数は、すべて、schema.sql に、同じ内容である ---
+    mine, base = sql_functions(upd), sql_functions(sql)
+    if len(mine) < 29:
+        problems.append(f"{LATER_UPDATE}: 関数の定義が {len(mine)} 個しか見つかりません（29個あるはずです）")
+    for key, body in mine.items():
+        if base.get(key) != body:
+            problems.append(f"sql/schema.sql と {LATER_UPDATE} で、関数 {key[0]}.{key[1]} が同じ内容ではありません（片方だけ直していませんか）")
+    for needle in ("\nbegin;\nset local lock_timeout = '5s';", "\ncommit;\n", "notify pgrst, 'reload schema';", "to_regprocedure('public.admin_audit_list(bigint,integer,text,text)') is null", "column_name = 'prize_sets'"):
+        if needle not in upd:
+            problems.append(f"{LATER_UPDATE} に「{needle.strip()}」がありません（開催中に実行するので、1つのまとまりで・長く待たずに・前の更新を確かめてから実行する決まりです）")
+    for needle in ("create table if not exists public.prize_status", "create table if not exists public.site_notices", "add column if not exists survey_end_date date", "add column if not exists pii_erase_days integer", "add column if not exists pii_erase_deadline date", "add column if not exists admin_note text",
+                   "create or replace trigger admin_audit_prize_status", "create or replace trigger admin_audit_shipping_edit", "create or replace trigger admin_audit_survey_text", "create or replace trigger admin_audit_notices",
+                   "alter table public.prize_status enable row level security", "alter table public.site_notices enable row level security"):
+        for rel, text in (("sql/schema.sql", sql), (LATER_UPDATE, upd)):
+            if needle not in text:
+                problems.append(f"{rel} に「{needle}」がありません")
+    # 規約の「発送後60日以内に削除」：SQLの60日・50日と、画面の LIMIT_DAYS・SOON_DAYS・規約の文章が、同じ
+    limit = re.search(r"LIMIT_DAYS=(\d+),SOON_DAYS=(\d+)", ops)
+    if not limit or limit.groups() != ("60", "50") or "interval '60 days'" not in sql_func(upd, "admin_system_status") or "interval '50 days'" not in sql_func(upd, "admin_system_status"):
+        problems.append("景品の発送先を削除する期限（発送から60日・期限が近いのは50日）が、admin/ops.js（LIMIT_DAYS・SOON_DAYS）と、SQL（admin_system_status）で、そろっていません")
+    if "景品発送後60日以内" not in policy and "発送後60日以内" not in policy:
+        problems.append("survey/privacy.html: 「発送後60日以内に削除」の文章が、見つかりません（削除の期限の仕組みは、この約束を守るためのものです）")
+    # 自動削除の安全装置：初期は何も起きない・確認なしに、いますぐ消さない・受け付け終了日より後にしか最終期限を決められない
+    fn = sql_func(upd, "admin_set_prize_policy")
+    for needle in ("invalid policy order", "erase would run", "p_confirm_erase"):
+        if needle not in fn:
+            problems.append(f"sql: admin_set_prize_policy に「{needle}」がありません（自動削除の安全装置です）")
+    if "do not run" in upd:
+        pass
+    tick = sql_func(upd, "rally_tick")
+    if "private.pii_auto_erase()" not in tick or "exception when others" not in tick[tick.find("pii_auto_erase") - 200: tick.find("pii_auto_erase") + 400]:
+        problems.append("sql: rally_tick の個人情報の自動削除は、失敗しても、記録の受け付けを止めない（exception when others）決まりです")
+    submit = sql_func(upd, "submit_survey")
+    if not re.search(r"begin\s+if public\.rally_survey_closed\(\) then\s+return 'survey_closed';", submit):
+        problems.append("sql: submit_survey の最初に、受け付け終了の確認（rally_survey_closed → 'survey_closed'）がありません")
+    # 権限：管理者の関数は、匿名・ログインしていない人に実行させない。参加者が使えるのは、お知らせの読み取りだけ
+    for name in ("admin_prize_policy", "admin_set_prize_policy", "admin_set_shipped", "admin_erase_shipping", "admin_update_shipping", "admin_clear_survey_text", "admin_notice_save", "admin_notice_delete", "admin_system_status", "admin_add_admin", "admin_remove_admin"):
+        if "if not public.is_admin() then" not in sql_func(upd, name):
+            problems.append(f"sql: {name} に、管理者の確認（is_admin）がありません")
+        if not re.search(rf"revoke all on function public\.{name}\([^)]*\) from public, anon;", upd):
+            problems.append(f"sql: {name} の、匿名・未ログインの実行を止める指定（revoke）がありません")
+    if "grant execute on function public.site_notices_for(text) to anon, authenticated;" not in upd:
+        problems.append("sql: site_notices_for（参加者の画面が、お知らせを読む）の権限が、ありません")
+    if re.search(r"grant\s+(?:select|insert|update|delete|all)[^;]*on\s+(?:table\s+)?public\.(prize_status|site_notices)\b[^;]*\banon\b", upd):
+        problems.append("sql: prize_status・site_notices を、匿名に読ませる権限があります（参加者は、site_notices_for だけを通して読む決まりです）")
+    if re.search(r"prize_status|private\.sheets_sync_status", sql_func(read("sql/schema.sql"), "sheets_export").split("sheets_sync_status")[0]):
+        problems.append("sql: sheets_export が、発送の状況（prize_status）を、スプレッドシートに出しています")
+
+    # --- お知らせのリンクの形：SQL・参加者の画面（js/notices.js）・管理画面（admin/ops.js）で、同じ ---
+    link_sql = sql_func(upd, "rally_valid_notice_link")
+    sql_https = re.search(r"p_url ~ '(\^https://[^']*)'", link_sql)
+    sql_path = re.search(r"p_url ~ '(\^/[^']*)'", link_sql)
+    for rel, src in (("js/notices.js", notices), ("admin/ops.js", ops)):
+        h = re.search(r"NOTICE_LINK_HTTPS=/(.*)/;", src)
+        pth = re.search(r"NOTICE_LINK_PATH=/(.*)/;", src)
+        if not sql_https or not sql_path or not h or not pth or h.group(1).replace("\\/", "/") != sql_https.group(1) or pth.group(1).replace("\\/", "/") != sql_path.group(1):
+            problems.append(f"{rel}: お知らせのリンクの形（NOTICE_LINK_HTTPS・NOTICE_LINK_PATH）が、SQL（rally_valid_notice_link）と、同じではありません")
+    # 発送先の修正の検査：アンケートの画面（survey/app.js）と、同じ形
+    email = re.search(r"const EMAIL_PATTERN=(/.*?/);", survey_js)
+    if not email or f"EMAIL_PATTERN={email.group(1)};" not in ops:
+        problems.append("admin/ops.js: メールアドレスの検査（EMAIL_PATTERN）が、アンケートの画面（survey/app.js）と、同じではありません")
+
+    # --- 参加者の画面：お知らせは textContent だけ・4つのページに・config.js のあとに読み込む。アンケートは、受け付け終了を扱う ---
+    if "innerHTML" in notices or "insertAdjacentHTML" in notices or "document.write" in notices:
+        problems.append("js/notices.js: HTMLとして解釈する書き方（innerHTML など）があります。お知らせの文章は、textContent だけで入れる決まりです")
+    for rel, page in (("index.html", "top"), ("rally/index.html", "rally"), ("survey/index.html", "survey"), ("gallery/index.html", "gallery")):
+        src = read(rel)
+        if f'id="siteNotices" class="site-notices" data-page="{page}"' not in src:
+            problems.append(f"{rel}: お知らせの場所（id=\"siteNotices\" data-page=\"{page}\"）がありません")
+        a, b = [m.start() for m in re.finditer(r'<script[^>]*src="[^"]*config\.js', src)][:1] or [-1], [m.start() for m in re.finditer(r'<script[^>]*src="[^"]*notices\.js', src)][:1] or [-1]
+        a, b = a[0], b[0]
+        if b < 0 or a < 0 or a > b:
+            problems.append(f"{rel}: js/notices.js を、js/config.js より後に読み込んでいません")
+    for needle in ("survey_closed", "surveyWindow", "survey_open", "survey_close_at", "showDeadline"):
+        if needle not in survey_js:
+            problems.append(f"survey/app.js に「{needle}」がありません（受け付け終了日の処理）")
+    if 'id="surveyDeadline"' not in survey_html:
+        problems.append("survey/index.html に id=\"surveyDeadline\"（受け付けの期限の表示）がありません")
+    if ".site-notice{" not in read("brand.css") or ".site-notice.is-important" not in read("brand.css"):
+        problems.append("brand.css に、お知らせの見た目（.site-notice・.is-important）がありません")
+
+    # --- 管理画面：画面・メニュー・ログアウト・読み込みの順番・呼ぶ関数 ---
+    for page, sec, logout in (("shipping", "shippingView", "logoutBtnShipping"), ("notices", "noticesView", "logoutBtnNotices"), ("report", "reportView", "logoutBtnReport"), ("system", "systemView", "logoutBtnSystem")):
+        for needle in (f'href="#{page}"', f'id="{sec}"', f'id="{logout}"'):
+            if needle not in html:
+                problems.append(f"admin/index.html に「{needle}」がありません")
+        for needle in (f'{page}:"{sec}"', f'"{logout}"'):
+            if needle not in app:
+                problems.append(f"admin/app.js に「{needle}」がありません")
+    for needle in ('id="menuAlerts"', 'id="menuAlertList"', 'id="shipPolicyForm"', 'id="shipPolicySave"', 'id="shipBulk"', 'id="shipEraseDialog"', 'id="shipEditDialog"', 'id="policyEraseDialog"', 'id="noticeDialog"', 'id="noticeRows"', 'id="reportBody"', 'id="reportText"', 'id="systemMain"', 'id="adminAddForm"', 'id="passwordForm"', 'id="backupNoPii"', 'id="backupWithPii"', 'id="bulkClearText"', "docs/運用マニュアル.md"):
+        if needle not in html:
+            problems.append(f"admin/index.html に「{needle}」がありません")
+    order = [html.find(x) for x in ('src="ops.js', 'src="report.js', 'src="app.js')]
+    if -1 in order or order != sorted(order):
+        problems.append("admin/index.html: ops.js・report.js を、app.js より先に読み込んでいません（app.js の最後で AdminOps.init() を呼ぶ決まりです）")
+    for needle in ("AdminOps.init();", "AdminOps.show(name);", "AdminOps.leave(", "AdminOps.dirty()", '"admin_clear_survey_text"'):
+        if needle not in app:
+            problems.append(f"admin/app.js に「{needle}」がありません")
+    for rpc in ("admin_prize_policy", "admin_set_prize_policy", "admin_set_shipped", "admin_erase_shipping", "admin_update_shipping", "admin_notice_save", "admin_notice_delete", "admin_system_status", "admin_add_admin", "admin_remove_admin"):
+        if f'"{rpc}"' not in ops:
+            problems.append(f"admin/ops.js が、{rpc} を呼んでいません")
+    for needle in ('logEvent("view_shipping")', 'logEvent("csv_shipping")', 'logEvent("password_change")', 'logEvent(withPii?"backup":"backup_nopii")', "p_confirm_erase", "erase would run", "db.auth.updateUser"):
+        if needle not in ops:
+            problems.append(f"admin/ops.js に「{needle}」がありません")
+    # 個人情報：初めは隠す（「個人情報を表示する」を押すまで）・この画面から離れたら、また隠す
+    if "shown:false" not in ops or "ship.shown=false" not in ops or "個人情報を表示する" not in ops:
+        problems.append("admin/ops.js: 発送先の一覧は、「個人情報を表示する」を押すまで、隠れている決まりです（初期は隠す・画面を離れたら、また隠す）")
+    # お知らせ・まとめ・システムの画面に、発送先の中身（個人情報）を出さない
+    for name, src in (("admin/report.js", report),):
+        if re.search(r"recipient_name|postal_code|prize_shipping|\.phone|\.email", src):
+            problems.append(f"{name}: 発送先（個人情報）の項目が出てきます。開催結果のまとめには、個人情報を入れない決まりです")
+    for needle in ("@media print", "no-print", ".chart-tip", ".meter-list"):
+        if needle not in css:
+            problems.append(f"admin/style.css に「{needle}」がありません")
+    for needle in ("beforeprint", "afterprint", "data-tip", "tabindex"):
+        if needle not in report:
+            problems.append(f"admin/report.js に「{needle}」がありません（印刷で表も開く・値のポップアップ・キーボードで読む）")
+
+    # --- 手順書・説明：公開されるファイルに、秘密を書かない ---
+    for rel in ("docs/運用マニュアル.md", "AGENTS.md"):
+        if not os.path.exists(os.path.join(ROOT, rel)):
+            problems.append(f"{rel} がありません（Claude Code を使わなくても続けられるようにするための手順書です）")
+            continue
+        text = read(rel)
+        if re.search(r"eyJ[A-Za-z0-9_-]{20,}|sb_secret_|service_role\s*[:=]\s*[\"'A-Za-z0-9]", text):
+            problems.append(f"{rel}: 秘密のキーのように見える文字列があります（公開されるので、書かない決まりです）")
+    if "update_2026-12-23.sql" not in readme:
+        problems.append("README.md に、sql/update_2026-12-23.sql の説明がありません")
+
+    if problems:
+        for pr in problems[:12]:
+            bad(pr)
+    else:
+        ok("運用の画面：SQL（29個の関数・表・トリガー・権限・自動削除の安全装置・受け付け終了）と、お知らせ（リンクの形は3か所で同じ・textContentだけ）・アンケート（受け付け終了）・管理画面（発送・お知らせ・まとめ・システム・個人情報は初めは隠す）・手順書が、そろっています")
+
+
 def check_party_size():
     """アンケートの「このスマホ1台で何人で」と「人数分の景品を希望する」：画面 → SQL → 管理画面のセット数・CSV・スプレッドシート"""
     html, js = read("survey/index.html"), read("survey/app.js")
@@ -1299,6 +1475,8 @@ def check_party_size():
 
     # --- SQL：更新用のSQLと schema.sql で、同じ内容 ---
     for fn in ("survey_party_max", "submit_survey_group", "sheets_export"):
+        if replaced_later(fn):
+            continue   # 2026-12-23 の更新が作り直した関数は、check_ops が、そちらと比べる
         if not sql_func(sql, fn) or sql_func(sql, fn) != sql_func(upd, fn):
             problems.append(f"sql/schema.sql と sql/update_2026-12-17.sql で、関数 {fn} が同じ内容ではありません（片方だけ直していませんか）")
     for view, tail in (("ja_surveys", "order by r.submitted_at desc, r.id desc;"), ("ja_shipping", "order by s.created_at desc, s.participant_id;")):
@@ -1682,7 +1860,8 @@ def main():
             ok(f"{rel}: 参照するIDはすべてあります（{', '.join(os.path.basename(s) for s in scripts) or 'JSなし'}）")
 
     print("3. 読み込むファイル・リンク先が存在するか")
-    allowed_external = ("https://fonts.googleapis.com", "https://fonts.gstatic.com", "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/", INSTAGRAM_URL)
+    allowed_external = ("https://fonts.googleapis.com", "https://fonts.gstatic.com", "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/", INSTAGRAM_URL,
+                        "https://github.com/sukimakidslab2026/sukimakidslab2026.github.io/")  # このサイト自身のリポジトリへのリンク（管理画面の手順書へのリンク）
     for rel, p in pages.items():
         base, miss = os.path.dirname(rel), []
         for ref in p.assets + p.links:
@@ -1876,6 +2055,9 @@ def main():
 
     print("40. アンケートの「このスマホ1台で何人で」と「人数分の景品を希望する」")
     check_party_size()
+
+    print("41. 運用の画面（景品の発送と個人情報の削除・お知らせ・開催結果のまとめ・システムの状態）")
+    check_ops()
 
     print()
     print(f"結果：{len(failures)} 件の問題、{len(warnings)} 件の注意")

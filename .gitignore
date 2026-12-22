@@ -13,3 +13,6 @@ gallery-images/
 
 # 非公開の置き場（掲示板のコード一覧のスプレッドシートなど。GitHubには送りません。ここに置いたものは、公開されません）
 private/
+
+# テスト用の道具（scripts/tests/ で npm install したもの）
+node_modules/
