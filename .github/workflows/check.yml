@@ -1,0 +1,28 @@
+# サイトの整合性チェック（scripts/check_site.py）を、GitHubに保存（push）されるたびに、自動で実行します。
+# 結果は、リポジトリの「Actions」に出ます。赤いバツのときは、直したところに、まちがいがあるかもしれません
+# （くわしくは docs/運用マニュアル.md の「サイトの文章・画像を直す」「まちがえたとき」）。
+# このチェックは、ファイルを読むだけです（サイトも、データベースも、変えません）。
+name: サイトのチェック
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:   # 「Actions」の画面から、手で動かすこともできます
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # 画面で直接直したときに、CSS・JavaScriptの版（?v=…）が古いだけでは、赤くしない（この作業場の中で更新するだけで、保存はしません）
+      - name: 版（?v=…）を更新する（確認用）
+        run: python3 scripts/stamp_assets.py
+      - name: サイトの整合性チェック
+        run: python3 scripts/check_site.py
