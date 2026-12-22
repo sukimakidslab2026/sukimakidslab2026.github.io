@@ -16,7 +16,7 @@
   <!-- 日本語：筑紫A丸ゴシックのWebフォントを契約した場合は、ここに読み込みタグを追加します（README参照）
   <link rel="stylesheet" href="https://use.typekit.net/（キットID）.css">
   -->
-  <link rel="stylesheet" href="../brand.css?v=b6ff3721">
+  <link rel="stylesheet" href="../brand.css?v=4b5498b5">
   <!-- ページの頭・文章・スタンプラリーへの導線は、トップページ（「すきまキッズラボ」とは？）と同じ見た目（style.css）。スライドショーは style.css（このフォルダ） -->
   <link rel="stylesheet" href="../style.css?v=03fe728d">
   <link rel="stylesheet" href="style.css?v=d01d0906">
@@ -47,6 +47,8 @@
   <img class="hero-banner" src="../assets/banner.webp" width="1000" height="181" alt="すきまキッズラボ">
   <h1 class="page-title gallery-title"><span class="gallery-title-main">ギャラリー</span><span class="gallery-title-sub">ワークショップの様子</span></h1>
 </div>
+<!-- お知らせ：管理画面の「お知らせ」で登録したものが、ここに出ます（js/notices.js）。登録がなければ、何も出ません -->
+<div id="siteNotices" class="site-notices" data-page="gallery" role="region" aria-label="お知らせ" hidden></div>
 
 <div class="container">
   <!-- ▼ スライドショー（gallery/app.js）。5秒ごとに次の写真へ進み、横にスワイプしても切り替わります。
@@ -114,6 +116,8 @@
     <p class="copyright en">sukima kids lab.</p>
   </div>
 </footer>
+<script src="../js/config.js?v=aae7ba99"></script>
+<script src="../js/notices.js?v=75293bf7"></script>
 <script src="../js/site-nav.js?v=cc0a8009"></script>
 <script src="app.js?v=b9314c0d"></script>
 </body>

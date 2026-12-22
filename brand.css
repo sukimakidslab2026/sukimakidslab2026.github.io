@@ -156,3 +156,13 @@ html.menu-open{overflow:hidden}
 .partner-logo{margin:var(--space-5) 0 0;line-height:0}
 .partner-logo img{display:block;width:min(100%,260px);height:auto;margin:0 auto}
 .copyright{margin:var(--space-5) 0 0;font-size:11px;letter-spacing:.16em;color:var(--color-text-muted)}
+
+/* ── お知らせ（管理画面の「お知らせ」で登録したもの。js/notices.js が、ページの上に出す）──
+ * 通常は、淡い青の面。「重要」は、マスタードの線と「重要」の札つき（色だけで区別しません）。文字は、どちらも主色。 */
+.site-notices{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-3);max-width:560px;margin:0 auto var(--space-4);padding:0 var(--space-4)}
+.site-notice{padding:var(--space-3) var(--space-4);border:2px solid var(--color-accent);border-radius:var(--radius-control);background:var(--tint-accent-12);color:var(--color-text);text-align:left;min-width:0;overflow-wrap:anywhere}
+.site-notice.is-important{border-color:var(--color-mustard);background:var(--tint-mustard-20)}
+.site-notice-title{margin:0;font-size:16px;font-weight:700;line-height:1.6}
+.site-notice-badge{display:inline-block;margin-right:var(--space-2);padding:0 8px;border-radius:var(--radius-pill);background:var(--color-primary);color:var(--color-on-primary);font-size:12px;line-height:1.7;vertical-align:1px}
+.site-notice-body{margin:var(--space-1) 0 0;font-size:14px;line-height:1.8;white-space:pre-line;overflow-wrap:anywhere}
+.site-notice-link{display:inline-block;margin-top:var(--space-2);font-size:14px;font-weight:700;color:var(--color-primary);text-decoration:underline;text-underline-offset:3px}

@@ -15,7 +15,7 @@
   <!-- 日本語：筑紫A丸ゴシックのWebフォントを契約した場合は、ここに読み込みタグを追加します（README参照）
   <link rel="stylesheet" href="https://use.typekit.net/（キットID）.css">
   -->
-  <link rel="stylesheet" href="../brand.css?v=b6ff3721">
+  <link rel="stylesheet" href="../brand.css?v=4b5498b5">
   <link rel="stylesheet" href="style.css?v=596d6616">
   <link rel="stylesheet" href="../prize.css?v=d2a04383">
 </head>
@@ -73,6 +73,8 @@
     <span class="ph"><span id="requiredCount">3</span>個で景品をゲットでき、</span><span class="ph"><span id="riverTotal">6</span>個そろうと画面上で川が完成します。</span></p>
   <p class="hero-actions"><button type="button" class="rules-open" id="rulesOpen" aria-haspopup="dialog"><span class="rules-open-mark en" aria-hidden="true">?</span>ルールを見る</button></p>
 </div>
+<!-- お知らせ：管理画面の「お知らせ」で登録したものが、ここに出ます（js/notices.js）。登録がなければ、何も出ません -->
+<div id="siteNotices" class="site-notices" data-page="rally" role="region" aria-label="お知らせ" hidden></div>
 
 <div class="container">
   <!-- 進捗バナー：取得数（◯/6）と、景品の条件（3個）・川の完成（6個）までのゲージ -->
@@ -304,6 +306,7 @@
 <script src="../js/fish-data.js?v=acd0a4fc"></script>
 <script src="../js/fish.js?v=aabe1ce9"></script>
 <script src="app.js?v=b891adf9"></script>
+<script src="../js/notices.js?v=75293bf7"></script>
 <script src="../js/prize-info.js?v=af6ef26e"></script>
 <script src="../js/site-nav.js?v=cc0a8009"></script>
 </body>

@@ -54,7 +54,8 @@ const RESULT_MESSAGES={
 	invalid_email:"メールアドレスを半角の英数字で正しい形式（例：example@mail.com）で入力してください。",
 	invalid_consent:"プライバシー規約への同意が必要です。",
 	invalid_workshop:"ワークショップへの参加について選択してください。",
-	invalid_party_size:"このスマホ1台で何人でスタンプラリーをしたかを選択してください。"
+	invalid_party_size:"このスマホ1台で何人でスタンプラリーをしたかを選択してください。",
+	survey_closed:"アンケートの受け付けは終了しました。ご参加ありがとうございました。"
 };
 
 // 管理画面で保存されたログイン情報（Supabase Auth）があり、is_admin が true のときだけ true。
@@ -203,6 +204,24 @@ async function surveyStillSubmitted(){
 	return true;
 }
 
+// アンケートの受け付けの期間（管理画面の「景品の発送と個人情報の削除」で決めた、受け付け終了日）。
+// 終了日を決めていないとき・取得できないとき（SQLが古い・通信できない）は、受け付け中として扱う。送信したときも、サーバーが、もう一度確かめる（survey_closed）。
+async function surveyWindow(){
+	try{
+		const {data,error}=await db.rpc("rally_config");
+		if(error||!data||typeof data!=="object") return {closed:false,until:null};
+		return {closed:data.survey_open===false,until:data.survey_close_at||null};
+	}catch(e){ return {closed:false,until:null}; }
+}
+// 受け付けの期限（その日の 23:59:59 まで）を、「12月31日まで」の形で見せる
+function showDeadline(until){
+	const note=document.getElementById("surveyDeadline");
+	const end=until?new Date(new Date(until).getTime()-1000):null;
+	if(!note||!end||isNaN(end.getTime())||end.getTime()<Date.now()) return;
+	note.textContent="アンケートは"+end.toLocaleDateString("ja-JP",{timeZone:"Asia/Tokyo",month:"long",day:"numeric"})+"まで受け付けています。";
+	note.hidden=false;
+}
+
 async function start(){
 	if(debugOn){
 		previewMode=true;
@@ -231,14 +250,18 @@ async function start(){
 	if(!participant) return block(RESULT_MESSAGES.invalid_participant+previewHint);
 	if(safeGet(submittedKey)===participant && await surveyStillSubmitted()) return block(RESULT_MESSAGES.already_submitted);
 	const partyReady=checkParty(); // 達成の確認と並行して、人数を聞けるかを確かめる
+	const windowReady=surveyWindow(); // 受け付けの期間の確認も、並行して行う
 	const completion=await db.rpc("is_completed",{p_participant_id:participant});
 	if(completion.error){
 		console.error(completion.error);
 		return block("コンプリート状況を確認できませんでした。通信環境をご確認のうえ再読み込みしてください。");
 	}
+	const accepting=await windowReady;
+	if(accepting.closed) return block(RESULT_MESSAGES.survey_closed);
 	if(!completion.data) return block(RESULT_MESSAGES.not_completed+"スタンプラリーのページで取得状況をご確認ください。"+previewHint);
 	await Promise.race([partyReady,wait(2500)]); // 人数の質問が、あとから割り込んで出ないように、少しだけ待つ
 	lead.textContent="オリジナルマステをゲットできる条件を達成しました！アンケートにご協力ください。";
+	showDeadline(accepting.until);
 	surveyForm.hidden=false;
 	loadPrivacy();
 }
@@ -312,6 +335,7 @@ surveyForm.onsubmit=async e=>{
 		safeSet(submittedKey,participant);
 		return block(RESULT_MESSAGES.already_submitted);
 	}
+	if(result.data==="survey_closed") return block(RESULT_MESSAGES.survey_closed); // 入力している間に、受け付けが終わった
 	message.textContent=RESULT_MESSAGES[result.data]||"送信できませんでした。入力内容をご確認ください。";
 };
 
